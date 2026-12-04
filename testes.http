@@ -1,0 +1,168 @@
+# Testes manuais da API — extensão "REST Client" do VS Code
+# Clique em "Send Request" acima de cada bloco.
+#
+# Para as rotas protegidas, cole um ID token do Google em @token:
+# faça login no site → F12 → aba Network → cadastre ou edite um jogo →
+# copie o valor do cabeçalho Authorization (sem a palavra "Bearer").
+# O token expira em 1 hora.
+#
+# Para testar o 403, cole em @tokenOutro o token de OUTRA conta Google.
+
+@api = http://localhost:3000
+@token = COLE_AQUI_O_ID_TOKEN
+@tokenOutro = COLE_AQUI_O_TOKEN_DE_OUTRA_CONTA
+
+# Ajuste depois do POST: use o "id" devolvido pelo cadastro
+@id = 13
+
+
+############################################################
+# Rotas públicas
+############################################################
+
+### 1. Saúde da API e do banco → 200
+GET {{api}}/saude
+
+### 2. Listar todos os jogos → 200
+GET {{api}}/jogos
+
+### 3. Busca + ordenação no SQL (título A–Z) → 200
+GET {{api}}/jogos?busca=mario&ordenar=titulo&ordem=asc
+
+### 4. Filtro por gênero, mais recentes primeiro → 200
+GET {{api}}/jogos?categoria=Luta&ordenar=ano&ordem=desc
+
+### 5. Tentativa de SQL Injection na busca → 200 com lista vazia (nada quebra)
+GET {{api}}/jogos?busca=' OR 1=1 --
+
+### 6. Buscar um jogo por id → 200
+GET {{api}}/jogos/1
+
+### 7. Jogo inexistente → 404
+GET {{api}}/jogos/99999
+
+### 8. Id inválido → 400
+GET {{api}}/jogos/abc
+
+### 9. Rota inexistente → 404
+GET {{api}}/nao-existe
+
+
+############################################################
+# Autenticação (401)
+############################################################
+
+### 10. POST sem token → 401
+POST {{api}}/jogos
+Content-Type: application/json
+
+{ "titulo": "Sem login", "categoria": "Teste", "ano": 1990, "plataformas": ["NES"], "resumo": "Não deve ser criado." }
+
+### 11. POST com token inválido → 401
+POST {{api}}/jogos
+Authorization: Bearer token-falso
+Content-Type: application/json
+
+{ "titulo": "Token falso", "categoria": "Teste", "ano": 1990, "plataformas": ["NES"], "resumo": "Não deve ser criado." }
+
+### 12. DELETE sem token → 401
+DELETE {{api}}/jogos/1
+
+
+############################################################
+# CRUD com login
+############################################################
+
+### 13. Corpo vazio → 400 com a lista de erros
+POST {{api}}/jogos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{}
+
+### 14. Ano fora do intervalo e URL inválida → 400
+POST {{api}}/jogos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "titulo": "Metroid", "categoria": "Ação e aventura", "ano": 3000, "plataformas": ["NES"], "resumo": "Teste.", "imagem_url": "javascript:alert(1)" }
+
+### 15. JSON mal formado → 400
+POST {{api}}/jogos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "titulo": "sem fechar
+
+### 16. Cadastrar → 201 (o dono vem do token; usuario_id no corpo é ignorado)
+POST {{api}}/jogos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "titulo": "Metroid",
+  "categoria": "Ação e aventura",
+  "ano": 1986,
+  "plataformas": ["NES", "Famicom Disk System"],
+  "resumo": "Samus Aran explora o planeta Zebes.",
+  "desenvolvedora": "Nintendo R&D1",
+  "publicadora": "Nintendo",
+  "fonte_url": "https://en.wikipedia.org/wiki/Metroid_(video_game)",
+  "usuario_id": 1
+}
+
+### 17. Atualizar o próprio jogo → 200
+PUT {{api}}/jogos/{{id}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "titulo": "Metroid (NES)",
+  "categoria": "Ação e aventura",
+  "ano": 1986,
+  "plataformas": "NES, Famicom Disk System",
+  "resumo": "Samus Aran explora o planeta Zebes atrás dos Metroids."
+}
+
+### 18. Atualizar jogo inexistente → 404
+PUT {{api}}/jogos/99999
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "titulo": "X", "categoria": "X", "ano": 1990, "plataformas": ["X"], "resumo": "X" }
+
+
+############################################################
+# Autorização (403): só o dono altera
+############################################################
+
+### 19. Editar jogo de exemplo (dono: curador) → 403
+PUT {{api}}/jogos/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "titulo": "Pac-Man hackeado", "categoria": "Labirinto", "ano": 1980, "plataformas": ["Arcade"], "resumo": "Não deve mudar." }
+
+### 20. Excluir jogo de exemplo (dono: curador) → 403
+DELETE {{api}}/jogos/1
+Authorization: Bearer {{token}}
+
+### 21. Outra conta tentando editar o seu jogo → 403
+PUT {{api}}/jogos/{{id}}
+Authorization: Bearer {{tokenOutro}}
+Content-Type: application/json
+
+{ "titulo": "Invadido", "categoria": "X", "ano": 1990, "plataformas": ["X"], "resumo": "X" }
+
+
+############################################################
+# Exclusão
+############################################################
+
+### 22. Excluir o próprio jogo → 204
+DELETE {{api}}/jogos/{{id}}
+Authorization: Bearer {{token}}
+
+### 23. Repetir a exclusão → 404
+DELETE {{api}}/jogos/{{id}}
+Authorization: Bearer {{token}}
