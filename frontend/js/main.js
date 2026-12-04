@@ -1,225 +1,496 @@
-﻿const state = {
-  games: [],
-  query: '',
-  category: 'all',
-  platform: 'all',
-  detailRequest: 0,
+﻿import { api } from './api.js';
+import { entrar, sair, observarUsuario } from './auth.js';
+
+const ANO_MINIMO = 1950;
+// Paletas visuais dos cards sem capa (definidas em css/arcade.css).
+const PALETAS = ['pacman', 'invaders', 'asteroids', 'donkey', 'frogger', 'galaga',
+  'tetris', 'mario', 'zelda', 'sonic', 'streetfighter', 'mortal'];
+
+const state = {
+  jogos: [],
+  usuario: null,
+  busca: '',
+  categoria: '',
+  plataforma: '',
+  ordem: 'titulo:asc',
+  categoriasConhecidas: new Set(),
+  carregado: false,
+  requisicaoLista: 0,
+  requisicaoDetalhe: 0,
+  jogoParaExcluir: null
 };
 
-const elements = {
-  grid: document.querySelector('#gameGrid'),
-  status: document.querySelector('#catalogStatus'),
-  retryLoad: document.querySelector('#retryLoad'),
-  emptyState: document.querySelector('#emptyState'),
-  resultCount: document.querySelector('#resultCount'),
-  gameTotal: document.querySelector('#gameTotal'),
-  search: document.querySelector('#searchInput'),
-  clearSearch: document.querySelector('#clearSearch'),
-  category: document.querySelector('#categoryFilter'),
-  platform: document.querySelector('#platformFilter'),
-  modal: document.querySelector('#gameModal'),
-  modalTitle: document.querySelector('#gameModalTitle'),
-  detailBody: document.querySelector('#detailBody'),
-  detailFooter: document.querySelector('#detailFooter'),
-  themeToggle: document.querySelector('#themeToggle'),
+const $ = (seletor) => document.querySelector(seletor);
+
+const el = {
+  grid: $('#gameGrid'),
+  status: $('#catalogStatus'),
+  retryLoad: $('#retryLoad'),
+  emptyState: $('#emptyState'),
+  resultCount: $('#resultCount'),
+  gameTotal: $('#gameTotal'),
+  search: $('#searchInput'),
+  clearSearch: $('#clearSearch'),
+  category: $('#categoryFilter'),
+  platform: $('#platformFilter'),
+  sort: $('#sortFilter'),
+  themeToggle: $('#themeToggle'),
+  btnLogin: $('#btnLogin'),
+  userArea: $('#userArea'),
+  userPhoto: $('#userPhoto'),
+  userInitial: $('#userInitial'),
+  userName: $('#userName'),
+  userEmail: $('#userEmail'),
+  btnLogout: $('#btnLogout'),
+  btnNovoJogo: $('#btnNovoJogo'),
+  detailModal: $('#gameModal'),
+  detailTitle: $('#gameModalTitle'),
+  detailBody: $('#detailBody'),
+  detailFooter: $('#detailFooter'),
+  formModal: $('#formModal'),
+  form: $('#gameForm'),
+  formTitle: $('#formModalTitle'),
+  formKicker: $('#formModalKicker'),
+  formAlert: $('#formAlert'),
+  btnSalvar: $('#btnSalvar'),
+  listaCategorias: $('#listaCategorias'),
+  deleteModal: $('#deleteModal'),
+  deleteText: $('#deleteModalText'),
+  btnConfirmarExclusao: $('#btnConfirmarExclusao'),
+  toastArea: $('#toastArea')
 };
 
-function applyTheme(theme) {
-  const isDark = theme === 'dark';
-  document.body.dataset.theme = isDark ? 'dark' : 'light';
-  localStorage.setItem('arcade-theme', isDark ? 'dark' : 'light');
-  elements.themeToggle.setAttribute('aria-pressed', String(isDark));
-  elements.themeToggle.innerHTML = isDark
+const modal = (elemento) => bootstrap.Modal.getOrCreateInstance(elemento);
+
+// ---------- Utilitários ----------
+
+const escapeHtml = (valor) => String(valor ?? '').replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[c]);
+
+const ordenarTextos = (lista) => [...lista].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+const souDono = (jogo) => Boolean(state.usuario) && jogo.dono_email === state.usuario.email;
+
+const setStatus = (mensagem, tipo = '') => {
+  el.status.className = `catalog-status${tipo ? ` is-${tipo}` : ''}`;
+  el.status.textContent = mensagem;
+};
+
+const setCarregando = (botao, carregando) => {
+  botao.disabled = carregando;
+  botao.querySelector('.spinner-border').hidden = !carregando;
+};
+
+const mostrarToast = (mensagem, tipo = 'success') => {
+  const icone = tipo === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill';
+  const toast = document.createElement('div');
+  toast.className = `toast arcade-toast is-${tipo}`;
+  toast.setAttribute('role', tipo === 'success' ? 'status' : 'alert');
+  toast.innerHTML = `<div class="toast-body">
+      <i class="bi ${icone}" aria-hidden="true"></i>
+      <span>${escapeHtml(mensagem)}</span>
+      <button type="button" class="btn-close ms-auto" data-bs-dismiss="toast" aria-label="Fechar aviso"></button>
+    </div>`;
+  el.toastArea.appendChild(toast);
+  toast.addEventListener('hidden.bs.toast', () => toast.remove());
+  bootstrap.Toast.getOrCreateInstance(toast, { delay: tipo === 'success' ? 4000 : 7000 }).show();
+};
+
+// Trata erros vindos da API. 401 encerra a sessão e leva de volta ao login.
+const tratarErro = async (erro) => {
+  console.error(erro);
+  mostrarToast(erro.message, 'error');
+  if (erro.status === 401) {
+    bootstrap.Modal.getInstance(el.formModal)?.hide();
+    bootstrap.Modal.getInstance(el.deleteModal)?.hide();
+    await sair().catch(() => {});
+    el.btnLogin.focus();
+  }
+};
+
+// ---------- Tema ----------
+
+const aplicarTema = (tema) => {
+  const escuro = tema === 'dark';
+  document.body.dataset.theme = escuro ? 'dark' : 'light';
+  localStorage.setItem('arcade-theme', escuro ? 'dark' : 'light');
+  el.themeToggle.setAttribute('aria-pressed', String(escuro));
+  el.themeToggle.innerHTML = escuro
     ? '<i class="bi bi-sun-fill" aria-hidden="true"></i><span>Modo claro</span>'
     : '<i class="bi bi-moon-stars-fill" aria-hidden="true"></i><span>Modo escuro</span>';
-}
+};
 
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[character]);
-}
+// ---------- Sessão ----------
 
-function setStatus(message, kind = '') {
-  elements.status.className = `catalog-status${kind ? ` is-${kind}` : ''}`;
-  elements.status.textContent = message;
-}
+const renderSessao = () => {
+  const { usuario } = state;
+  el.btnLogin.hidden = Boolean(usuario);
+  el.userArea.hidden = !usuario;
+  el.btnNovoJogo.hidden = !usuario;
+  if (!usuario) return;
 
-function populateFilters() {
-  const categories = [...new Set(state.games.map((game) => game.category))].sort((first, second) => first.localeCompare(second, 'pt-BR'));
-  const platforms = [...new Set(state.games.flatMap((game) => game.platforms))].sort((first, second) => first.localeCompare(second, 'pt-BR'));
+  const nome = usuario.displayName || usuario.email;
+  el.userName.textContent = nome;
+  el.userEmail.textContent = usuario.email;
+  el.userPhoto.hidden = !usuario.photoURL;
+  el.userInitial.hidden = Boolean(usuario.photoURL);
+  if (usuario.photoURL) {
+    el.userPhoto.src = usuario.photoURL;
+    el.userPhoto.alt = `Foto de ${nome}`;
+  } else {
+    el.userInitial.textContent = nome.charAt(0).toUpperCase();
+  }
+};
 
-  elements.category.innerHTML = '<option value="all">Todos os gêneros</option>';
-  elements.platform.innerHTML = '<option value="all">Todas as plataformas</option>';
-  categories.forEach((category) => elements.category.add(new Option(category, category)));
-  platforms.forEach((platform) => elements.platform.add(new Option(platform, platform)));
-}
+// ---------- Listagem ----------
 
-function getFilteredGames() {
-  const query = state.query.trim().toLocaleLowerCase('pt-BR');
-  return state.games.filter((game) => {
-    const searchable = [game.title, game.category, game.summary, ...game.platforms, String(game.year)].join(' ').toLocaleLowerCase('pt-BR');
-    const matchesQuery = !query || searchable.includes(query);
-    const matchesCategory = state.category === 'all' || game.category === state.category;
-    const matchesPlatform = state.platform === 'all' || game.platforms.includes(state.platform);
-    return matchesQuery && matchesCategory && matchesPlatform;
-  });
-}
+const atualizarFiltros = () => {
+  state.jogos.forEach((jogo) => state.categoriasConhecidas.add(jogo.categoria));
+  const categorias = ordenarTextos(state.categoriasConhecidas);
+  const plataformas = ordenarTextos(new Set(state.jogos.flatMap((jogo) => jogo.plataformas)));
 
-function gameCard(game, index) {
-  const decade = `${Math.floor(Number(game.year) / 10) * 10}s`;
-  const platformChips = game.platforms.slice(0, 2)
-    .map((platform) => `<span class="platform-chip"><i class="bi bi-controller" aria-hidden="true"></i>${escapeHtml(platform)}</span>`)
+  el.category.replaceChildren(new Option('Todos os gêneros', ''),
+    ...categorias.map((c) => new Option(c, c, false, c === state.categoria)));
+  if (state.plataforma && !plataformas.includes(state.plataforma)) plataformas.push(state.plataforma);
+  el.platform.replaceChildren(new Option('Todas as plataformas', ''),
+    ...plataformas.map((p) => new Option(p, p, false, p === state.plataforma)));
+  el.listaCategorias.replaceChildren(...categorias.map((c) => new Option(c)));
+};
+
+// A plataforma é filtrada no vetor recebido (filter); busca, gênero e ordem vão na query string.
+const jogosVisiveis = () => (state.plataforma
+  ? state.jogos.filter((jogo) => jogo.plataformas.includes(state.plataforma))
+  : state.jogos);
+
+const cardJogo = (jogo) => {
+  const decada = `${Math.floor(jogo.ano / 10) * 10}s`;
+  const chips = jogo.plataformas.slice(0, 2)
+    .map((p) => `<span class="platform-chip"><i class="bi bi-controller" aria-hidden="true"></i>${escapeHtml(p)}</span>`)
     .join('');
-  const extraPlatforms = game.platforms.length > 2
-    ? `<span class="platform-chip platform-chip-more" aria-label="Mais ${game.platforms.length - 2} plataformas">+${game.platforms.length - 2}</span>`
+  const extras = jogo.plataformas.length > 2
+    ? `<span class="platform-chip platform-chip-more" aria-label="Mais ${jogo.plataformas.length - 2} plataformas">+${jogo.plataformas.length - 2}</span>`
     : '';
-  const imageMarkup = game.image
-    ? `<img class="game-image" src="${escapeHtml(game.image)}" alt="Capa de ${escapeHtml(game.title)}" loading="lazy" decoding="async">`
+  const imagem = jogo.imagem_url
+    ? `<img class="game-image" src="${escapeHtml(jogo.imagem_url)}" alt="Capa de ${escapeHtml(jogo.titulo)}" loading="lazy" decoding="async">`
     : '';
+  const acoesDono = souDono(jogo)
+    ? `<div class="owner-actions">
+        <button class="btn-owner" type="button" data-acao="editar" data-id="${jogo.id}"><i class="bi bi-pencil-square" aria-hidden="true"></i> Editar<span class="visually-hidden"> ${escapeHtml(jogo.titulo)}</span></button>
+        <button class="btn-owner is-danger" type="button" data-acao="excluir" data-id="${jogo.id}"><i class="bi bi-trash3" aria-hidden="true"></i> Excluir<span class="visually-hidden"> ${escapeHtml(jogo.titulo)}</span></button>
+      </div>`
+    : '';
+
   return `<div class="col">
-    <article class="card game-card h-100">
-      <div class="game-art art-${escapeHtml(game.art)}${game.image ? ' has-image' : ''}>
-        <div class="art-top" aria-hidden="true"><span>THE ARCADE ARCHIVE</span><span>${String(index + 1).padStart(2, '0')}</span></div>
-        ${imageMarkup}
-        <div class="art-bottom" aria-hidden="true"><span>CLASSIC GAME</span><strong>${escapeHtml(game.title)}</strong></div>
+    <article class="card game-card h-100${souDono(jogo) ? ' is-mine' : ''}">
+      <div class="game-art art-${PALETAS[jogo.id % PALETAS.length]}${jogo.imagem_url ? ' has-image' : ''}">
+        <div class="art-top" aria-hidden="true"><span>THE ARCADE ARCHIVE</span><span>${String(jogo.id).padStart(2, '0')}</span></div>
+        ${imagem}
+        <div class="art-bottom" aria-hidden="true"><span>CLASSIC GAME</span><strong>${escapeHtml(jogo.titulo)}</strong></div>
       </div>
       <div class="card-body game-card-body">
-        <div class="game-card-heading"><span class="genre-tag">${escapeHtml(game.category)}</span><span class="game-year">${Number(game.year)}</span></div>
-        <p class="game-era">ARQUIVO ${decade}</p>
-        <h3 class="card-title">${escapeHtml(game.title)}</h3>
-        <div class="game-platforms" aria-label="Plataformas: ${escapeHtml(game.platforms.join(', '))}">${platformChips}${extraPlatforms}</div>
-        <p class="card-text game-summary">${escapeHtml(game.summary)}</p>
-        <button class="btn-game-details" type="button" data-game-id="${escapeHtml(game.id)}" data-bs-toggle="modal" data-bs-target="#gameModal">Ver detalhes <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button>
+        <div class="game-card-heading"><span class="genre-tag">${escapeHtml(jogo.categoria)}</span><span class="game-year">${jogo.ano}</span></div>
+        <p class="game-era">ARQUIVO ${decada}</p>
+        <h3 class="card-title">${escapeHtml(jogo.titulo)}</h3>
+        <div class="game-platforms" aria-label="Plataformas: ${escapeHtml(jogo.plataformas.join(', '))}">${chips}${extras}</div>
+        <p class="card-text game-summary">${escapeHtml(jogo.resumo)}</p>
+        <p class="game-owner"><i class="bi bi-person" aria-hidden="true"></i> ${souDono(jogo) ? 'Cadastrado por você' : `por ${escapeHtml(jogo.dono_nome || jogo.dono_email)}`}</p>
+        <button class="btn-game-details" type="button" data-acao="detalhes" data-id="${jogo.id}">Ver detalhes<span class="visually-hidden"> de ${escapeHtml(jogo.titulo)}</span> <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button>
+        ${acoesDono}
       </div>
     </article>
   </div>`;
-}
+};
 
-elements.grid.addEventListener('error', (event) => {
-  if (!event.target.matches('.game-image')) return;
-  event.target.hidden = true;
-  event.target.closest('.game-art')?.classList.remove('has-image');
-}, true);
+const renderJogos = () => {
+  const jogos = jogosVisiveis();
+  el.grid.innerHTML = jogos.map(cardJogo).join('');
+  el.emptyState.hidden = jogos.length > 0;
+  el.clearSearch.hidden = state.busca.length === 0;
+  el.resultCount.textContent = `${jogos.length} ${jogos.length === 1 ? 'jogo encontrado' : 'jogos encontrados'}`;
+};
 
-function renderGames() {
-  const games = getFilteredGames();
-  elements.grid.innerHTML = games.map(gameCard).join('');
-  elements.emptyState.hidden = games.length > 0;
-  elements.clearSearch.hidden = state.query.length === 0;
-  elements.gameTotal.textContent = String(state.games.length).padStart(2, '0');
-  elements.resultCount.textContent = `${games.length} ${games.length === 1 ? 'jogo encontrado' : 'jogos encontrados'}`;
-}
-
-async function loadGames() {
-  elements.retryLoad.hidden = true;
-  elements.emptyState.hidden = true;
-  elements.grid.innerHTML = '';
-  elements.gameTotal.textContent = '--';
-  elements.resultCount.textContent = 'Carregando catálogo';
+const carregarJogos = async () => {
+  const requisicao = ++state.requisicaoLista;
+  const [ordenar, ordem] = state.ordem.split(':');
+  el.retryLoad.hidden = true;
+  el.emptyState.hidden = true;
+  el.grid.setAttribute('aria-busy', 'true');
+  el.resultCount.textContent = 'Carregando catálogo';
   setStatus('Carregando jogos do catálogo...', 'loading');
 
   try {
-    const response = await fetch(`data/games.json?request=${Date.now()}`, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`Falha HTTP ${response.status}`);
-    const games = await response.json();
-    if (!Array.isArray(games) || games.length < 8) throw new Error('O catálogo não contém os oito itens mínimos da atividade.');
-    state.games = games;
-    populateFilters();
-    renderGames();
-    setStatus(`${games.length} jogos carregados por requisição AJAX.`, 'success');
-  } catch (error) {
-    elements.resultCount.textContent = 'Catálogo indisponível';
-    setStatus('Não foi possível carregar os jogos. Confira o servidor e tente novamente.', 'error');
-    elements.retryLoad.hidden = false;
-    console.error('Falha ao carregar data/games.json:', error);
+    const jogos = await api.listar({ busca: state.busca.trim(), categoria: state.categoria, ordenar, ordem });
+    if (requisicao !== state.requisicaoLista) return; // uma busca mais nova já foi disparada
+    state.jogos = jogos;
+    state.carregado = true;
+    if (!state.busca.trim() && !state.categoria) el.gameTotal.textContent = String(jogos.length).padStart(2, '0');
+    atualizarFiltros();
+    renderJogos();
+    setStatus('');
+  } catch (erro) {
+    if (requisicao !== state.requisicaoLista) return;
+    state.jogos = [];
+    el.grid.innerHTML = '';
+    el.resultCount.textContent = 'Catálogo indisponível';
+    setStatus(erro.message, 'error');
+    el.retryLoad.hidden = false;
+    console.error(erro);
+  } finally {
+    if (requisicao === state.requisicaoLista) el.grid.removeAttribute('aria-busy');
   }
-}
+};
 
-function showDetailLoading() {
-  elements.modalTitle.textContent = 'Carregando detalhes';
-  elements.detailBody.innerHTML = '<div class="detail-loading"><span class="spinner-border" aria-hidden="true"></span><p>Buscando informações do jogo...</p></div>';
-  elements.detailFooter.innerHTML = '';
-}
+// ---------- Detalhes ----------
 
-function renderDetails(game, details) {
-  elements.modalTitle.textContent = game.title;
-  const platforms = (details.platforms || game.platforms).map(escapeHtml).join(', ');
-  elements.detailBody.innerHTML = `<div class="detail-heading-row">
-      <span class="genre-tag">${escapeHtml(game.category)}</span>
-      <span class="detail-year">${Number(details.year || game.year)}</span>
+const renderDetalhes = (jogo) => {
+  el.detailTitle.textContent = jogo.titulo;
+  const fato = (rotulo, valor) => `<div><dt>${rotulo}</dt><dd>${escapeHtml(valor || 'Não informado')}</dd></div>`;
+  el.detailBody.innerHTML = `<div class="detail-heading-row">
+      <span class="genre-tag">${escapeHtml(jogo.categoria)}</span>
+      <span class="detail-year">${jogo.ano}</span>
     </div>
-    <p class="detail-description">${escapeHtml(details.description)}</p>
+    <p class="detail-description">${escapeHtml(jogo.descricao || jogo.resumo)}</p>
     <dl class="detail-facts">
-      <div><dt>Plataformas</dt><dd>${platforms}</dd></div>
-      <div><dt>Desenvolvedora</dt><dd>${escapeHtml(details.developer)}</dd></div>
-      <div><dt>Publicadora</dt><dd>${escapeHtml(details.publisher)}</dd></div>
-      <div><dt>Gênero</dt><dd>${escapeHtml(game.category)}</dd></div>
+      ${fato('Plataformas', jogo.plataformas.join(', '))}
+      ${fato('Desenvolvedora', jogo.desenvolvedora)}
+      ${fato('Publicadora', jogo.publicadora)}
+      ${fato('Cadastrado por', jogo.dono_nome || jogo.dono_email)}
     </dl>`;
-  elements.detailFooter.innerHTML = `<a class="source-link" href="${escapeHtml(details.source)}" target="_blank" rel="noopener noreferrer">Fonte histórica <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>`;
-}
+  el.detailFooter.innerHTML = jogo.fonte_url
+    ? `<a class="source-link" href="${escapeHtml(jogo.fonte_url)}" target="_blank" rel="noopener noreferrer">Fonte histórica <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i><span class="visually-hidden"> (abre em nova aba)</span></a>`
+    : '';
+};
 
-function showDetailError(game, requestId) {
-  if (requestId !== state.detailRequest) return;
-  elements.modalTitle.textContent = 'Detalhes indisponíveis';
-  elements.detailBody.innerHTML = '<div class="detail-error"><p>Não foi possível carregar os detalhes deste jogo.</p><button class="btn-retry-details" id="retryDetails" type="button">Tentar novamente</button></div>';
-  elements.detailFooter.innerHTML = '';
-  document.querySelector('#retryDetails').addEventListener('click', () => loadDetails(game));
-}
+const carregarDetalhes = async (id) => {
+  const requisicao = ++state.requisicaoDetalhe;
+  el.detailTitle.textContent = 'Carregando detalhes';
+  el.detailBody.innerHTML = '<div class="detail-loading"><span class="spinner-border" aria-hidden="true"></span><p>Buscando informações do jogo...</p></div>';
+  el.detailFooter.innerHTML = '';
+  modal(el.detailModal).show();
 
-async function loadDetails(game) {
-  const requestId = ++state.detailRequest;
-  showDetailLoading();
   try {
-    const response = await fetch(`data/details.json?game=${encodeURIComponent(game.id)}&request=${Date.now()}`, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`Falha HTTP ${response.status}`);
-    const details = await response.json();
-    const selectedDetails = details.find((item) => item.id === game.id);
-    if (!selectedDetails) throw new Error('Detalhes do jogo não encontrados.');
-    if (requestId === state.detailRequest) renderDetails(game, selectedDetails);
-  } catch (error) {
-    showDetailError(game, requestId);
-    console.error(`Falha ao carregar detalhes de ${game.title}:`, error);
+    const jogo = await api.buscar(id);
+    if (requisicao === state.requisicaoDetalhe) renderDetalhes(jogo);
+  } catch (erro) {
+    if (requisicao !== state.requisicaoDetalhe) return;
+    console.error(erro);
+    el.detailTitle.textContent = 'Detalhes indisponíveis';
+    el.detailBody.innerHTML = `<div class="detail-error"><p>${escapeHtml(erro.message)}</p>${erro.status === 404 ? '' : '<button class="btn-retry-details" id="retryDetails" type="button">Tentar novamente</button>'}</div>`;
+    $('#retryDetails')?.addEventListener('click', () => carregarDetalhes(id));
+    if (erro.status === 404) carregarJogos();
   }
-}
+};
 
-document.querySelector('#filterForm').addEventListener('submit', (event) => event.preventDefault());
-elements.search.addEventListener('input', () => {
-  state.query = elements.search.value;
-  renderGames();
+// ---------- Formulário (criar e editar) ----------
+
+const CAMPOS = ['titulo', 'ano', 'categoria', 'plataformas', 'resumo', 'descricao',
+  'desenvolvedora', 'publicadora', 'imagem_url', 'fonte_url'];
+
+const campo = (nome) => el.form.elements[nome];
+
+const urlValida = (valor) => {
+  try {
+    return ['http:', 'https:'].includes(new URL(valor).protocol);
+  } catch {
+    return false;
+  }
+};
+
+const limparValidacao = () => {
+  el.formAlert.hidden = true;
+  el.form.querySelectorAll('.is-invalid').forEach((input) => input.classList.remove('is-invalid'));
+};
+
+const abrirFormulario = (jogo = null) => {
+  el.form.reset();
+  limparValidacao();
+  campo('ano').max = new Date().getFullYear();
+  campo('id').value = jogo?.id ?? '';
+  if (jogo) {
+    CAMPOS.forEach((nome) => { campo(nome).value = jogo[nome] ?? ''; });
+    campo('plataformas').value = jogo.plataformas.join(', ');
+  }
+  el.formKicker.textContent = jogo ? 'EDITANDO REGISTRO' : 'NOVO REGISTRO';
+  el.formTitle.textContent = jogo ? `Editar ${jogo.titulo}` : 'Adicionar jogo';
+  el.btnSalvar.querySelector('.btn-label').textContent = jogo ? 'Salvar alterações' : 'Adicionar jogo';
+  modal(el.formModal).show();
+};
+
+// Valida antes de enviar; marca os campos inválidos e devolve os dados limpos (ou null).
+const lerFormulario = () => {
+  limparValidacao();
+  const valor = (nome) => campo(nome).value.trim();
+  const ano = Number(valor('ano'));
+  const anoMaximo = new Date().getFullYear();
+  const invalidos = [];
+
+  if (!valor('titulo')) invalidos.push('titulo');
+  if (!Number.isInteger(ano) || ano < ANO_MINIMO || ano > anoMaximo) invalidos.push('ano');
+  if (!valor('categoria')) invalidos.push('categoria');
+  if (!valor('plataformas').split(',').some((p) => p.trim())) invalidos.push('plataformas');
+  if (!valor('resumo')) invalidos.push('resumo');
+  ['imagem_url', 'fonte_url'].forEach((nome) => {
+    if (valor(nome) && !urlValida(valor(nome))) invalidos.push(nome);
+  });
+
+  campo('ano').nextElementSibling.textContent = `Informe um ano entre ${ANO_MINIMO} e ${anoMaximo}.`;
+  invalidos.forEach((nome) => campo(nome).classList.add('is-invalid'));
+  if (invalidos.length) {
+    campo(invalidos[0]).focus();
+    return null;
+  }
+
+  return {
+    titulo: valor('titulo'),
+    ano,
+    categoria: valor('categoria'),
+    plataformas: valor('plataformas').split(',').map((p) => p.trim()).filter(Boolean),
+    resumo: valor('resumo'),
+    descricao: valor('descricao'),
+    desenvolvedora: valor('desenvolvedora'),
+    publicadora: valor('publicadora'),
+    imagem_url: valor('imagem_url'),
+    fonte_url: valor('fonte_url')
+  };
+};
+
+const salvarJogo = async (evento) => {
+  evento.preventDefault();
+  const dados = lerFormulario();
+  if (!dados) return;
+
+  const id = campo('id').value;
+  setCarregando(el.btnSalvar, true);
+  try {
+    const jogo = id ? await api.atualizar(id, dados) : await api.criar(dados);
+    modal(el.formModal).hide();
+    mostrarToast(id ? `"${jogo.titulo}" foi atualizado.` : `"${jogo.titulo}" foi adicionado ao arquivo.`);
+    await carregarJogos();
+  } catch (erro) {
+    if (erro.status === 400) {
+      el.formAlert.textContent = erro.message;
+      el.formAlert.hidden = false;
+      el.formAlert.focus();
+    } else {
+      await tratarErro(erro);
+      if (erro.status === 404 || erro.status === 403) {
+        modal(el.formModal).hide();
+        await carregarJogos();
+      }
+    }
+  } finally {
+    setCarregando(el.btnSalvar, false);
+  }
+};
+
+// ---------- Exclusão ----------
+
+const pedirExclusao = (jogo) => {
+  state.jogoParaExcluir = jogo;
+  el.deleteText.textContent = `"${jogo.titulo}" será removido do arquivo. Esta ação não pode ser desfeita.`;
+  modal(el.deleteModal).show();
+};
+
+const confirmarExclusao = async () => {
+  const jogo = state.jogoParaExcluir;
+  if (!jogo) return;
+  setCarregando(el.btnConfirmarExclusao, true);
+  try {
+    await api.remover(jogo.id);
+    modal(el.deleteModal).hide();
+    mostrarToast(`"${jogo.titulo}" foi excluído.`);
+    await carregarJogos();
+  } catch (erro) {
+    modal(el.deleteModal).hide();
+    await tratarErro(erro);
+    if (erro.status === 404) await carregarJogos();
+  } finally {
+    setCarregando(el.btnConfirmarExclusao, false);
+  }
+};
+
+// ---------- Eventos ----------
+
+let temporizadorBusca;
+el.search.addEventListener('input', () => {
+  state.busca = el.search.value;
+  el.clearSearch.hidden = state.busca.length === 0;
+  clearTimeout(temporizadorBusca);
+  temporizadorBusca = setTimeout(carregarJogos, 300); // espera a pessoa parar de digitar
 });
-elements.category.addEventListener('change', () => {
-  state.category = elements.category.value;
-  renderGames();
+$('#filterForm').addEventListener('submit', (evento) => {
+  evento.preventDefault();
+  clearTimeout(temporizadorBusca);
+  carregarJogos();
 });
-elements.platform.addEventListener('change', () => {
-  state.platform = elements.platform.value;
-  renderGames();
+el.clearSearch.addEventListener('click', () => {
+  el.search.value = '';
+  state.busca = '';
+  carregarJogos();
+  el.search.focus();
 });
-elements.clearSearch.addEventListener('click', () => {
-  elements.search.value = '';
-  state.query = '';
-  renderGames();
-  elements.search.focus();
+el.category.addEventListener('change', () => {
+  state.categoria = el.category.value;
+  carregarJogos();
 });
-elements.themeToggle.addEventListener('click', () => {
-  applyTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark');
+el.platform.addEventListener('change', () => {
+  state.plataforma = el.platform.value;
+  renderJogos();
 });
-elements.retryLoad.addEventListener('click', loadGames);
-elements.grid.addEventListener('click', (event) => {
-  const button = event.target.closest('[data-game-id]');
-  if (!button) return;
-  const game = state.games.find((item) => item.id === button.dataset.gameId);
-  if (game) loadDetails(game);
+el.sort.addEventListener('change', () => {
+  state.ordem = el.sort.value;
+  carregarJogos();
 });
-elements.modal.addEventListener('hidden.bs.modal', () => {
-  state.detailRequest += 1;
+el.retryLoad.addEventListener('click', carregarJogos);
+el.themeToggle.addEventListener('click', () => {
+  aplicarTema(document.body.dataset.theme === 'dark' ? 'light' : 'dark');
 });
 
-applyTheme(localStorage.getItem('arcade-theme') || 'dark');
-loadGames();
+el.grid.addEventListener('click', (evento) => {
+  const botao = evento.target.closest('[data-acao]');
+  if (!botao) return;
+  const jogo = state.jogos.find((item) => item.id === Number(botao.dataset.id));
+  if (!jogo) return;
+  const acoes = { detalhes: () => carregarDetalhes(jogo.id), editar: () => abrirFormulario(jogo), excluir: () => pedirExclusao(jogo) };
+  acoes[botao.dataset.acao]?.();
+});
+el.grid.addEventListener('error', (evento) => {
+  if (!evento.target.matches('.game-image')) return;
+  evento.target.hidden = true;
+  evento.target.closest('.game-art')?.classList.remove('has-image');
+}, true);
 
+el.detailModal.addEventListener('hidden.bs.modal', () => { state.requisicaoDetalhe += 1; });
+el.btnNovoJogo.addEventListener('click', () => abrirFormulario());
+el.form.addEventListener('submit', salvarJogo);
+el.form.addEventListener('input', (evento) => evento.target.classList.remove('is-invalid'));
+el.btnConfirmarExclusao.addEventListener('click', confirmarExclusao);
+el.deleteModal.addEventListener('hidden.bs.modal', () => { state.jogoParaExcluir = null; });
+
+el.btnLogin.addEventListener('click', async () => {
+  try {
+    await entrar();
+  } catch (erro) {
+    if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(erro.code)) return;
+    console.error(erro);
+    mostrarToast('Não foi possível entrar com o Google. Tente novamente.', 'error');
+  }
+});
+el.btnLogout.addEventListener('click', async () => {
+  await sair();
+  mostrarToast('Você saiu da sua conta.');
+});
+
+observarUsuario((usuario) => {
+  const mudouUsuario = state.usuario?.uid !== usuario?.uid;
+  state.usuario = usuario;
+  el.btnLogin.disabled = false;
+  renderSessao();
+  if (mudouUsuario && state.carregado) renderJogos(); // mostra/oculta os botões de dono
+});
+
+// ---------- Início ----------
+
+aplicarTema(localStorage.getItem('arcade-theme') || 'dark');
+carregarJogos();
