@@ -4,6 +4,8 @@
 --   mysql -u root -p < banco.sql
 -- ============================================================
 
+SET NAMES utf8mb4; -- garante que os acentos sejam lidos corretamente
+
 DROP DATABASE IF EXISTS arcade_archive;
 CREATE DATABASE arcade_archive CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE arcade_archive;

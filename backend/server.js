@@ -7,8 +7,9 @@ import { naoEncontrado, tratarErros } from './middlewares/erros.js';
 
 const app = express();
 const PORTA = process.env.PORTA ?? 3000;
+const origensPermitidas = (process.env.ORIGEM_FRONTEND ?? '').split(',').map((origem) => origem.trim());
 
-app.use(cors({ origin: process.env.ORIGEM_FRONTEND }));
+app.use(cors({ origin: origensPermitidas }));
 app.use(express.json());
 
 app.use('/saude', rotasSaude);
