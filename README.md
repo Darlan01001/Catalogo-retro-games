@@ -85,7 +85,7 @@ No `.env`, use `DATABASE_URL=postgresql://postgres:SUA_SENHA@localhost:5432/post
 2. **Authentication → Método de login**: ative o provedor **Google**.
 3. **Authentication → Configurações → Domínios autorizados**: confirme `localhost` e adicione `127.0.0.1`.
 4. **Configurações do projeto → Geral → Seus apps → Web (`</>`)**: registre um app e copie o objeto `firebaseConfig` para `frontend/js/config.js`. Esses valores são públicos e identificam o app; quem protege a API é o backend.
-5. **Configurações do projeto → Contas de serviço → Gerar nova chave privada**: salve o arquivo como `backend/serviceAccountKey.json`. **Esse arquivo é secreto** e está no `.gitignore`.
+5. Anote o **ID do projeto** (Configurações do projeto → Geral). Ele vai na variável `FIREBASE_PROJECT_ID` do `.env`. O backend só precisa desse ID para validar os tokens: o `firebase-admin` confere a assinatura com as chaves públicas do Google, então **nenhuma chave secreta do Firebase é necessária**.
 
 ## Como executar
 
@@ -107,7 +107,7 @@ Preencha o `.env`:
 | `ORIGEM_FRONTEND` | Endereços do frontend liberados no CORS, separados por vírgula |
 | `DATABASE_URL` | URI do Session pooler da Supabase, com a senha |
 | `DB_SSL` | `true` na Supabase; `false` só para PostgreSQL local sem SSL |
-| `FIREBASE_CREDENCIAIS` | Caminho da chave da conta de serviço (`./serviceAccountKey.json`) |
+| `FIREBASE_PROJECT_ID` | ID do projeto Firebase (o mesmo `projectId` do `frontend/js/config.js`; já vem preenchido com `arcade-archive`) |
 
 ```bash
 npm run dev
@@ -166,14 +166,14 @@ Obrigatórios: `titulo` (até 150), `categoria` (até 60), `ano` (inteiro entre 
 
 1. O frontend faz login com `signInWithPopup` e, antes de cada requisição protegida, obtém o ID token com `getIdToken()` (renovado automaticamente quando expira).
 2. O token vai no cabeçalho `Authorization: Bearer <token>`.
-3. O middleware `exigirLogin` (`backend/middlewares/auth.js`) valida o token com `verifyIdToken`. Sem token ou com token inválido, responde **401**.
+3. O middleware `exigirLogin` (`backend/middlewares/auth.js`) valida o token com `verifyIdToken` (assinatura, validade e projeto, usando apenas o `FIREBASE_PROJECT_ID`). Sem token ou com token inválido, responde **401**.
 4. Com o token válido, o `uid`, o e-mail, o nome e a foto do Google são gravados ou atualizados na tabela `usuarios`, e o `id` interno é usado como dono do jogo (`jogos.usuario_id`).
 5. `PUT` e `DELETE` conferem se o jogo pertence ao usuário do token; caso contrário, **403**.
 
 ## Segurança
 
 - Consultas sempre parametrizadas (`$1`, `$2`…); a ordenação usa uma lista fechada de colunas permitidas.
-- Segredos só no `.env` e no `serviceAccountKey.json`, ambos fora do Git; o `.env.example` é versionado sem valores reais.
+- O único segredo (a senha do banco, dentro da `DATABASE_URL`) fica no `.env`, fora do Git; o `.env.example` é versionado sem valores reais.
 - CORS liberado apenas para os endereços de `ORIGEM_FRONTEND`.
 - O frontend esconde os botões de escrita de quem não está logado e de quem não é o dono, mas a proteção real está na API (401/403).
 - Textos vindos da API são escapados antes de entrar no HTML.

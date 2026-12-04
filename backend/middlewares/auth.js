@@ -1,20 +1,19 @@
-import { readFileSync } from 'node:fs';
-import { initializeApp, cert } from 'firebase-admin/app';
+import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import db from '../db/postgres.js';
 
-// Inicializa o Firebase Admin com a chave da conta de serviço (arquivo fora do Git).
+// Para validar ID tokens basta o ID do projeto: o firebase-admin baixa as chaves
+// públicas do Google e confere assinatura, validade e projeto do token.
+// Nenhuma chave secreta (conta de serviço) é necessária.
 const iniciarFirebase = () => {
-  const caminho = process.env.FIREBASE_CREDENCIAIS;
-  try {
-    const credenciais = JSON.parse(readFileSync(caminho, 'utf-8'));
-    initializeApp({ credential: cert(credenciais) });
-    return getAuth();
-  } catch (erro) {
-    console.warn(`⚠️  Firebase não configurado (FIREBASE_CREDENCIAIS="${caminho ?? ''}"): ${erro.message}`);
-    console.warn('   As rotas protegidas responderão 500 até que a chave seja configurada.');
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  if (!projectId) {
+    console.warn('⚠️  FIREBASE_PROJECT_ID não definido no .env.');
+    console.warn('   As rotas protegidas responderão 500 até que ele seja configurado.');
     return null;
   }
+  initializeApp({ projectId });
+  return getAuth();
 };
 
 const auth = iniciarFirebase();
