@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import db from '../db/mysql.js';
+import db from '../db/postgres.js';
 
 // Inicializa o Firebase Admin com a chave da conta de serviço (arquivo fora do Git).
 const iniciarFirebase = () => {
@@ -21,16 +21,14 @@ const auth = iniciarFirebase();
 
 // Garante que o usuário do Google exista na tabela usuarios e devolve o id interno.
 const sincronizarUsuario = async ({ uid, email, name, picture }) => {
-  await db.query(
-    `INSERT INTO usuarios (firebase_uid, email, nome, foto_url) VALUES (?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE email = VALUES(email), nome = VALUES(nome), foto_url = VALUES(foto_url)`,
+  const { rows } = await db.query(
+    `INSERT INTO usuarios (firebase_uid, email, nome, foto_url) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (firebase_uid)
+     DO UPDATE SET email = EXCLUDED.email, nome = EXCLUDED.nome, foto_url = EXCLUDED.foto_url
+     RETURNING id, firebase_uid AS uid, email, nome, foto_url`,
     [uid, email, name ?? null, picture ?? null]
   );
-  const [[usuario]] = await db.query(
-    'SELECT id, firebase_uid AS uid, email, nome, foto_url FROM usuarios WHERE firebase_uid = ?',
-    [uid]
-  );
-  return usuario;
+  return rows[0];
 };
 
 // Middleware: exige "Authorization: Bearer <ID token do Google>".
