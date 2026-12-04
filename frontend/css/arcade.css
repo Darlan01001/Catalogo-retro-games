@@ -326,7 +326,8 @@ body[data-theme="dark"] .btn-owner.is-danger { color: var(--orange); }
 body[data-theme="dark"] .arcade-toast .btn-close, body[data-theme="dark"] .game-modal-content .btn-close { filter: invert(1) grayscale(1) brightness(2); }
 
 @media (max-width: 767px) {
-  .user-info { display: none; }
+  /* No celular o nome e o e-mail somem da tela, mas continuam disponíveis para leitores de tela */
+  .user-info { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .btn-login span, .btn-logout span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 

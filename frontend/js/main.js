@@ -133,6 +133,7 @@ const renderSessao = () => {
   const nome = usuario.displayName || usuario.email;
   el.userName.textContent = nome;
   el.userEmail.textContent = usuario.email;
+  el.userArea.title = `${nome} (${usuario.email})`; // no celular o nome fica oculto: aparece ao passar o dedo/mouse
   el.userPhoto.hidden = !usuario.photoURL;
   el.userInitial.hidden = Boolean(usuario.photoURL);
   if (usuario.photoURL) {
