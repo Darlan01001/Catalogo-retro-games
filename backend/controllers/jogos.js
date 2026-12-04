@@ -1,0 +1,210 @@
+import db from '../db/mysql.js';
+
+// Campos devolvidos pela API (o firebase_uid do dono nunca sai do servidor).
+const SELECT_JOGOS = `
+  SELECT j.id, j.titulo, j.categoria, j.ano, j.plataformas, j.resumo, j.descricao,
+         j.desenvolvedora, j.publicadora, j.imagem_url, j.fonte_url,
+         j.usuario_id, u.nome AS dono_nome, u.email AS dono_email,
+         j.criado_em, j.atualizado_em
+  FROM jogos j
+  JOIN usuarios u ON u.id = j.usuario_id`;
+
+// Ordenação não aceita "?": usamos listas fechadas de valores permitidos.
+const COLUNAS_ORDENACAO = { titulo: 'j.titulo', ano: 'j.ano', criado_em: 'j.criado_em' };
+
+const ANO_MINIMO = 1950;
+
+// No banco as plataformas ficam em texto ("NES, SNES"); na API viram um vetor.
+const formatar = (linha) => ({
+  ...linha,
+  plataformas: linha.plataformas.split(',').map((p) => p.trim()).filter(Boolean)
+});
+
+const lerId = (req) => {
+  const id = Number(req.params.id);
+  return Number.isInteger(id) && id > 0 ? id : null;
+};
+
+const textoOpcional = (valor) => (typeof valor === 'string' && valor.trim() ? valor.trim() : null);
+
+const urlValida = (valor) => {
+  try {
+    return ['http:', 'https:'].includes(new URL(valor).protocol);
+  } catch {
+    return false;
+  }
+};
+
+// Valida o corpo de POST/PUT. Devolve { erros } ou { dados } prontos para o SQL.
+const validarJogo = (corpo = {}) => {
+  const erros = [];
+  const titulo = textoOpcional(corpo.titulo);
+  const categoria = textoOpcional(corpo.categoria);
+  const resumo = textoOpcional(corpo.resumo);
+  const ano = Number(corpo.ano);
+  const listaPlataformas = Array.isArray(corpo.plataformas)
+    ? corpo.plataformas
+    : String(corpo.plataformas ?? '').split(',');
+  const plataformas = listaPlataformas.map((p) => String(p).trim()).filter(Boolean);
+  const anoMaximo = new Date().getFullYear();
+
+  if (!titulo) erros.push('titulo é obrigatório');
+  else if (titulo.length > 150) erros.push('titulo deve ter no máximo 150 caracteres');
+
+  if (!categoria) erros.push('categoria é obrigatória');
+  else if (categoria.length > 60) erros.push('categoria deve ter no máximo 60 caracteres');
+
+  if (!Number.isInteger(ano) || ano < ANO_MINIMO || ano > anoMaximo) {
+    erros.push(`ano deve ser um número inteiro entre ${ANO_MINIMO} e ${anoMaximo}`);
+  }
+
+  if (!plataformas.length) erros.push('informe ao menos uma plataforma');
+  else if (plataformas.join(', ').length > 255) erros.push('lista de plataformas muito longa');
+
+  if (!resumo) erros.push('resumo é obrigatório');
+  else if (resumo.length > 500) erros.push('resumo deve ter no máximo 500 caracteres');
+
+  const dados = {
+    titulo,
+    categoria,
+    ano,
+    plataformas: plataformas.join(', '),
+    resumo,
+    descricao: textoOpcional(corpo.descricao),
+    desenvolvedora: textoOpcional(corpo.desenvolvedora),
+    publicadora: textoOpcional(corpo.publicadora),
+    imagem_url: textoOpcional(corpo.imagem_url),
+    fonte_url: textoOpcional(corpo.fonte_url)
+  };
+
+  if (dados.desenvolvedora?.length > 100) erros.push('desenvolvedora deve ter no máximo 100 caracteres');
+  if (dados.publicadora?.length > 100) erros.push('publicadora deve ter no máximo 100 caracteres');
+  if (dados.imagem_url && !urlValida(dados.imagem_url)) erros.push('imagem_url deve ser um endereço http(s) válido');
+  if (dados.fonte_url && !urlValida(dados.fonte_url)) erros.push('fonte_url deve ser um endereço http(s) válido');
+
+  return erros.length ? { erros } : { dados };
+};
+
+const buscarJogo = async (id) => {
+  const [linhas] = await db.query(`${SELECT_JOGOS} WHERE j.id = ?`, [id]);
+  return linhas[0] ? formatar(linhas[0]) : null;
+};
+
+// GET /jogos?busca=&categoria=&ordenar=titulo|ano|criado_em&ordem=asc|desc
+export const listar = async (req, res) => {
+  try {
+    const busca = `%${req.query.busca ?? ''}%`;
+    const coluna = COLUNAS_ORDENACAO[req.query.ordenar] ?? COLUNAS_ORDENACAO.titulo;
+    const ordem = req.query.ordem === 'desc' ? 'DESC' : 'ASC';
+    const filtros = ['(j.titulo LIKE ? OR j.resumo LIKE ? OR j.plataformas LIKE ?)'];
+    const valores = [busca, busca, busca];
+
+    if (req.query.categoria) {
+      filtros.push('j.categoria = ?');
+      valores.push(req.query.categoria);
+    }
+
+    const [linhas] = await db.query(
+      `${SELECT_JOGOS} WHERE ${filtros.join(' AND ')} ORDER BY ${coluna} ${ordem}, j.id ${ordem}`,
+      valores
+    );
+    res.status(200).json(linhas.map(formatar));
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ erro: 'Erro ao listar os jogos' });
+  }
+};
+
+// GET /jogos/:id
+export const buscarPorId = async (req, res) => {
+  try {
+    const id = lerId(req);
+    if (!id) return res.status(400).json({ erro: 'id inválido' });
+
+    const jogo = await buscarJogo(id);
+    if (!jogo) return res.status(404).json({ erro: 'Jogo não encontrado' });
+
+    res.status(200).json(jogo);
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ erro: 'Erro ao buscar o jogo' });
+  }
+};
+
+// POST /jogos 🔒 — o dono vem do token (req.usuario), nunca do corpo.
+export const criar = async (req, res) => {
+  try {
+    const { erros, dados } = validarJogo(req.body);
+    if (erros) return res.status(400).json({ erro: erros.join('; '), detalhes: erros });
+
+    const [resultado] = await db.query(
+      `INSERT INTO jogos (titulo, categoria, ano, plataformas, resumo, descricao,
+                          desenvolvedora, publicadora, imagem_url, fonte_url, usuario_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [dados.titulo, dados.categoria, dados.ano, dados.plataformas, dados.resumo, dados.descricao,
+        dados.desenvolvedora, dados.publicadora, dados.imagem_url, dados.fonte_url, req.usuario.id]
+    );
+
+    res.status(201).json(await buscarJogo(resultado.insertId));
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ erro: 'Erro ao cadastrar o jogo' });
+  }
+};
+
+// Confere se o jogo existe e se pertence ao usuário logado (404 / 403).
+const conferirDono = async (req, res) => {
+  const id = lerId(req);
+  if (!id) {
+    res.status(400).json({ erro: 'id inválido' });
+    return null;
+  }
+  const jogo = await buscarJogo(id);
+  if (!jogo) {
+    res.status(404).json({ erro: 'Jogo não encontrado' });
+    return null;
+  }
+  if (jogo.usuario_id !== req.usuario.id) {
+    res.status(403).json({ erro: 'Apenas quem cadastrou este jogo pode alterá-lo' });
+    return null;
+  }
+  return jogo;
+};
+
+// PUT /jogos/:id 🔒
+export const atualizar = async (req, res) => {
+  try {
+    const jogo = await conferirDono(req, res);
+    if (!jogo) return;
+
+    const { erros, dados } = validarJogo(req.body);
+    if (erros) return res.status(400).json({ erro: erros.join('; '), detalhes: erros });
+
+    await db.query(
+      `UPDATE jogos SET titulo = ?, categoria = ?, ano = ?, plataformas = ?, resumo = ?, descricao = ?,
+                        desenvolvedora = ?, publicadora = ?, imagem_url = ?, fonte_url = ?
+       WHERE id = ?`,
+      [dados.titulo, dados.categoria, dados.ano, dados.plataformas, dados.resumo, dados.descricao,
+        dados.desenvolvedora, dados.publicadora, dados.imagem_url, dados.fonte_url, jogo.id]
+    );
+
+    res.status(200).json(await buscarJogo(jogo.id));
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ erro: 'Erro ao atualizar o jogo' });
+  }
+};
+
+// DELETE /jogos/:id 🔒
+export const remover = async (req, res) => {
+  try {
+    const jogo = await conferirDono(req, res);
+    if (!jogo) return;
+
+    await db.query('DELETE FROM jogos WHERE id = ?', [jogo.id]);
+    res.status(204).end();
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ erro: 'Erro ao excluir o jogo' });
+  }
+};
