@@ -145,8 +145,27 @@ button, input, select { font: inherit; }
 .search-box input::-webkit-search-cancel-button { display: none; }
 .clear-search { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border: 0; background: transparent; color: var(--muted); }
 .clear-search:hover { color: var(--orange-text); }
-.filter-select select { width: 100%; min-width: 0; appearance: none; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 11px; cursor: pointer; }
-.filter-chevron { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
+/* O select ocupa o campo inteiro (clicar no ícone ou na seta também abre a lista); os ícones ficam por cima */
+.filter-select .filter-control { position: relative; padding: 0; }
+.filter-select .filter-control > i { position: absolute; top: 50%; z-index: 1; transform: translateY(-50%); pointer-events: none; }
+.filter-select .filter-control > i:first-child { left: 11px; }
+.filter-select select { width: 100%; min-width: 0; height: 44px; padding: 0 30px 0 34px; appearance: none; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 12px; cursor: pointer; }
+.filter-select option, .filter-select optgroup { background-color: var(--card-bg); color: var(--ink); } /* lista nativa com as cores do tema */
+.filter-chevron { right: 12px; color: var(--muted); font-size: 10px; }
+
+/* Lista aberta estilizada (navegadores com "customizable select"; os demais usam a lista nativa) */
+@supports (appearance: base-select) {
+  .filter-select select, .filter-select select::picker(select) { appearance: base-select; }
+  .filter-select select { display: flex; align-items: center; }
+  .filter-select select::picker-icon { display: none; }
+  .filter-select select::picker(select) { min-width: calc(anchor-size(width) + 2px); max-width: 320px; max-height: min(360px, 60vh); margin: 6px 0 0 -1px; padding: 6px; overflow-y: auto; border: 1px solid var(--line); border-top: 3px solid var(--green); border-radius: 3px; background: var(--card-bg); color: var(--ink); box-shadow: 0 12px 28px var(--shadow); }
+  .filter-select option { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border-radius: 2px; background: transparent; font-size: 13px; cursor: pointer; }
+  .filter-select option:hover, .filter-select option:focus-visible { outline: 0; background: color-mix(in srgb, var(--green) 16%, transparent); }
+  .filter-select option:checked { color: var(--green-dark); font-weight: 700; }
+  .filter-select option::checkmark { order: 1; margin-left: auto; color: var(--green); content: '\2713'; }
+  .filter-select optgroup { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); background: transparent; color: var(--muted); font-family: var(--font-pixel); font-size: 8px; font-weight: 400; letter-spacing: .05em; }
+  .filter-select optgroup option { font-family: var(--font-display); letter-spacing: 0; }
+}
 .catalog-status { min-height: 35px; display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; }
 .catalog-status:empty { display: none; }
 .catalog-status.is-loading { color: var(--green); }

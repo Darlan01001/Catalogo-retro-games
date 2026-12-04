@@ -197,6 +197,30 @@ const renderSessao = () => {
 
 // ---------- Listagem ----------
 
+// Grupos do filtro de plataforma (a primeira regra que combinar vence; o resto vai para "Outras").
+const GRUPOS_PLATAFORMA = [
+  ['Arcade', /arcade|playchoice|neo ?geo/i],
+  ['Nintendo', /nintendo|^n?es$|snes|famicom|game ?boy|wii|switch|virtual boy|game & watch/i],
+  ['Sega', /sega|master system|mega drive|genesis|game gear|saturn|dreamcast|sg-1000/i],
+  ['Atari', /atari|lynx|jaguar/i],
+  ['Outros consoles', /coleco|pc engine|turbografx|intellivision|playstation|xbox|vectrex|odyssey/i],
+  ['Computadores', /commodore|amiga|msx|zx|spectrum|apple|amstrad|windows|dos|pc$|linux|mac|electronika/i],
+];
+
+const agruparPlataformas = (plataformas) => {
+  const grupos = new Map([...GRUPOS_PLATAFORMA.map(([nome]) => [nome, []]), ['Outras', []]]);
+  plataformas.forEach((plataforma) => {
+    const grupo = GRUPOS_PLATAFORMA.find(([, regra]) => regra.test(plataforma))?.[0] ?? 'Outras';
+    grupos.get(grupo).push(plataforma);
+  });
+  return [...grupos].filter(([, itens]) => itens.length > 0).map(([nome, itens]) => {
+    const optgroup = document.createElement('optgroup');
+    optgroup.label = nome;
+    optgroup.append(...itens.map((p) => new Option(p, p, false, p === state.plataforma)));
+    return optgroup;
+  });
+};
+
 const atualizarFiltros = () => {
   state.jogos.forEach((jogo) => state.categoriasConhecidas.add(jogo.categoria));
   const categorias = ordenarTextos(state.categoriasConhecidas);
@@ -205,8 +229,7 @@ const atualizarFiltros = () => {
   el.category.replaceChildren(new Option('Todos os gêneros', ''),
     ...categorias.map((c) => new Option(c, c, false, c === state.categoria)));
   if (state.plataforma && !plataformas.includes(state.plataforma)) plataformas.push(state.plataforma);
-  el.platform.replaceChildren(new Option('Todas as plataformas', ''),
-    ...plataformas.map((p) => new Option(p, p, false, p === state.plataforma)));
+  el.platform.replaceChildren(new Option('Todas as plataformas', ''), ...agruparPlataformas(plataformas));
   el.listaCategorias.replaceChildren(...categorias.map((c) => new Option(c)));
 };
 
