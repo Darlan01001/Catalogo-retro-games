@@ -210,12 +210,31 @@ const renderJogos = () => {
   el.resultCount.textContent = `${jogos.length} ${jogos.length === 1 ? 'jogo encontrado' : 'jogos encontrados'}`;
 };
 
+// Cartões "esqueleto" exibidos no primeiro carregamento, enquanto a API responde.
+const CARTAO_ESQUELETO = `
+  <div class="col" aria-hidden="true">
+    <div class="game-card skeleton-card">
+      <div class="skeleton-art placeholder-glow"><span class="placeholder w-100 h-100"></span></div>
+      <div class="game-card-body placeholder-glow">
+        <span class="placeholder col-4 mb-2"></span>
+        <span class="placeholder placeholder-lg col-9 mb-2"></span>
+        <span class="placeholder col-6 mb-3"></span>
+        <span class="placeholder col-12"></span>
+        <span class="placeholder col-10 mb-3"></span>
+        <span class="placeholder col-5"></span>
+      </div>
+    </div>
+  </div>`;
+
 const carregarJogos = async () => {
   const requisicao = ++state.requisicaoLista;
   const [ordenar, ordem] = state.ordem.split(':');
   el.retryLoad.hidden = true;
   el.emptyState.hidden = true;
   el.grid.setAttribute('aria-busy', 'true');
+  // Primeira carga: mostra cartões esqueleto. Nas seguintes (busca, filtros),
+  // a lista atual fica esmaecida até chegar a resposta (ver CSS de aria-busy).
+  if (!state.carregado) el.grid.innerHTML = CARTAO_ESQUELETO.repeat(8);
   el.resultCount.textContent = 'Carregando catálogo';
   setStatus('Carregando jogos do catálogo...', 'loading');
 

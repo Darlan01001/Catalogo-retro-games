@@ -150,7 +150,6 @@ button, input, select { font: inherit; }
 .catalog-status { min-height: 35px; display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; }
 .catalog-status:empty { display: none; }
 .catalog-status.is-loading { color: var(--green); }
-.catalog-status.is-success { color: var(--green-dark); }
 .catalog-status.is-error { color: #a04732; }
 .retry-load { padding: 0; border: 0; background: transparent; color: var(--green-dark); font-size: 12px; font-weight: 700; text-decoration: underline; }
 .game-grid { min-height: 110px; }
@@ -369,3 +368,12 @@ body[data-theme="dark"] .arcade-toast .btn-close, body[data-theme="dark"] .game-
 
 /* Botão "Cancelar" dos modais: o cinza padrão do Bootstrap não tem contraste suficiente no fundo claro */
 .modal .btn-outline-secondary { min-height: 40px; padding: 0 15px; border-radius: 2px; font-size: 12px; font-weight: 700; --bs-btn-color: var(--ink-soft); --bs-btn-border-color: var(--control-border); --bs-btn-hover-color: var(--ink); --bs-btn-hover-bg: var(--paper-deep); --bs-btn-hover-border-color: var(--ink-soft); --bs-btn-active-color: var(--ink); --bs-btn-active-bg: var(--paper-deep); }
+
+/* Carregamento: esqueletos na primeira carga e lista esmaecida nas seguintes */
+.skeleton-card { pointer-events: none; }
+.skeleton-art { height: 188px; }
+.skeleton-card .placeholder { display: block; background-color: var(--line); opacity: .8; }
+.skeleton-card .skeleton-art .placeholder { background-color: var(--line); opacity: .45; }
+.game-grid[aria-busy="true"] .game-card:not(.skeleton-card) { opacity: .55; transition: opacity .15s ease; }
+@media (max-width: 480px) { .skeleton-art { height: 175px; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-card .placeholder-glow .placeholder { animation: none; } }
