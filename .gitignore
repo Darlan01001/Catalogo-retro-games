@@ -1,3 +1,15 @@
+# Dependências
+node_modules/
+
+# Segredos — NUNCA versionar
+.env
+*.env.local
+serviceAccountKey.json
+key.json
+*-firebase-adminsdk-*.json
+
+# Sistema / editores
 __pycache__/
 .DS_Store
 Thumbs.db
+.vscode/
