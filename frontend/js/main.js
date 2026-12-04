@@ -42,6 +42,13 @@ const el = {
   userName: $('#userName'),
   userEmail: $('#userEmail'),
   btnLogout: $('#btnLogout'),
+  telaLogin: $('#telaLogin'),
+  btnLoginTela: $('#btnLoginTela'),
+  btnLoginTelaTexto: $('#btnLoginTelaTexto'),
+  btnVisitante: $('#btnVisitante'),
+  loginAviso: $('#loginAviso'),
+  // Partes da página bloqueadas (inert) enquanto a tela de entrada está aberta
+  paginaPorTras: [$('.skip-link'), $('.site-header'), $('main'), $('.site-footer')],
   btnNovoJogo: $('#btnNovoJogo'),
   detailModal: $('#gameModal'),
   detailTitle: $('#gameModalTitle'),
@@ -100,13 +107,16 @@ const mostrarToast = (mensagem, tipo = 'success') => {
 // Trata erros vindos da API. 401 encerra a sessão e leva de volta ao login.
 const tratarErro = async (erro) => {
   console.error(erro);
-  mostrarToast(erro.message, 'error');
-  if (erro.status === 401) {
-    bootstrap.Modal.getInstance(el.formModal)?.hide();
-    bootstrap.Modal.getInstance(el.deleteModal)?.hide();
-    await sair().catch(() => {});
-    el.btnLogin.focus();
+  if (erro.status !== 401) {
+    mostrarToast(erro.message, 'error');
+    return;
   }
+  // 401: a sessão acabou. Fecha os modais, encerra o login e volta para a tela de entrada.
+  bootstrap.Modal.getInstance(el.formModal)?.hide();
+  bootstrap.Modal.getInstance(el.deleteModal)?.hide();
+  sessionStorage.removeItem(CHAVE_VISITANTE);
+  await sair().catch(() => {});
+  mostrarTelaLogin('Sua sessão expirou. Entre novamente com o Google ou continue sem login.');
 };
 
 // ---------- Tema ----------
@@ -122,6 +132,47 @@ const aplicarTema = (tema) => {
 };
 
 // ---------- Sessão ----------
+
+const CHAVE_VISITANTE = 'arcade-visitante'; // "Continuar sem login" vale até fechar a aba
+
+const mostrarTelaLogin = (aviso = '') => {
+  el.loginAviso.textContent = aviso;
+  el.loginAviso.hidden = !aviso;
+  el.telaLogin.hidden = false;
+  el.paginaPorTras.forEach((parte) => { parte.inert = true; });
+  document.body.classList.add('com-tela-login');
+  if (!el.btnLoginTela.disabled) el.btnLoginTela.focus();
+};
+
+const fecharTelaLogin = () => {
+  if (el.telaLogin.hidden) return;
+  el.telaLogin.hidden = true;
+  el.paginaPorTras.forEach((parte) => { parte.inert = false; });
+  document.body.classList.remove('com-tela-login');
+  $('#heroTitle').focus(); // leva o foco para o início da página
+};
+
+const entrarComGoogle = async (botao) => {
+  const naTela = botao === el.btnLoginTela;
+  if (naTela) setCarregando(botao, true);
+  try {
+    await entrar(); // o observarUsuario fecha a tela quando o login termina
+  } catch (erro) {
+    if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(erro.code)) return;
+    console.error(erro);
+    const mensagem = erro.code === 'auth/popup-blocked'
+      ? 'O navegador bloqueou a janela do Google. Permita pop-ups para este site e tente de novo.'
+      : 'Não foi possível entrar com o Google. Tente novamente.';
+    if (naTela) {
+      el.loginAviso.textContent = mensagem;
+      el.loginAviso.hidden = false;
+    } else {
+      mostrarToast(mensagem, 'error');
+    }
+  } finally {
+    if (naTela) setCarregando(botao, false);
+  }
+};
 
 const renderSessao = () => {
   const { usuario } = state;
@@ -488,29 +539,32 @@ el.form.addEventListener('input', (evento) => evento.target.classList.remove('is
 el.btnConfirmarExclusao.addEventListener('click', confirmarExclusao);
 el.deleteModal.addEventListener('hidden.bs.modal', () => { state.jogoParaExcluir = null; });
 
-el.btnLogin.addEventListener('click', async () => {
-  try {
-    await entrar();
-  } catch (erro) {
-    if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(erro.code)) return;
-    console.error(erro);
-    mostrarToast('Não foi possível entrar com o Google. Tente novamente.', 'error');
-  }
+el.btnLogin.addEventListener('click', () => entrarComGoogle(el.btnLogin));
+el.btnLoginTela.addEventListener('click', () => entrarComGoogle(el.btnLoginTela));
+el.btnVisitante.addEventListener('click', () => {
+  sessionStorage.setItem(CHAVE_VISITANTE, '1');
+  fecharTelaLogin();
 });
 el.btnLogout.addEventListener('click', async () => {
+  sessionStorage.removeItem(CHAVE_VISITANTE);
   await sair();
-  mostrarToast('Você saiu da sua conta.');
+  mostrarTelaLogin('Você saiu da sua conta.');
 });
 
 observarUsuario((usuario) => {
   const mudouUsuario = state.usuario?.uid !== usuario?.uid;
   state.usuario = usuario;
   el.btnLogin.disabled = false;
+  el.btnLoginTela.disabled = false;
+  el.btnLoginTelaTexto.textContent = 'Entrar com Google';
   renderSessao();
+  if (usuario || sessionStorage.getItem(CHAVE_VISITANTE)) fecharTelaLogin();
+  else mostrarTelaLogin(el.loginAviso.hidden ? '' : el.loginAviso.textContent);
   if (mudouUsuario && state.carregado) renderJogos(); // mostra/oculta os botões de dono
 });
 
 // ---------- Início ----------
 
 aplicarTema(localStorage.getItem('arcade-theme') || 'dark');
+if (!el.telaLogin.hidden) mostrarTelaLogin(); // bloqueia a página até a escolha
 carregarJogos();

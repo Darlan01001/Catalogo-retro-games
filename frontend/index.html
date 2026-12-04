@@ -8,11 +8,40 @@
   <title>The Arcade Archive | Jogos clássicos</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="css/arcade.css?v=5">
+  <link rel="stylesheet" href="css/arcade.css?v=6">
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous" defer></script>
-  <script type="module" src="js/main.js?v=4"></script>
+  <script type="module" src="js/main.js?v=5"></script>
 </head>
 <body>
+  <!-- Tela de entrada: login com Google ou acesso como visitante -->
+  <section class="login-screen" id="telaLogin" role="dialog" aria-modal="true" aria-labelledby="loginTitulo" aria-describedby="loginDescricao">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-icon" aria-hidden="true"><i class="bi bi-joystick"></i></span>
+        <span class="brand-name">THE ARCADE <span>ARCHIVE</span></span>
+      </div>
+      <p class="login-kicker" aria-hidden="true">INSERT COIN</p>
+      <h2 class="login-title" id="loginTitulo">Bem-vindo ao arquivo</h2>
+      <p class="login-text" id="loginDescricao">Entre com a sua conta Google para cadastrar, editar e excluir os seus jogos, ou continue como visitante para apenas consultar o catálogo.</p>
+      <p class="login-alert" id="loginAviso" role="alert" hidden></p>
+      <div class="login-actions">
+        <button class="btn-login-google" id="btnLoginTela" type="button" disabled>
+          <span class="spinner-border spinner-border-sm" aria-hidden="true" hidden></span>
+          <i class="bi bi-google" aria-hidden="true"></i>
+          <span id="btnLoginTelaTexto">Verificando sessão...</span>
+        </button>
+        <button class="btn-visitante" id="btnVisitante" type="button">
+          <i class="bi bi-eye" aria-hidden="true"></i> Continuar sem login
+        </button>
+      </div>
+      <p class="login-note"><i class="bi bi-info-circle" aria-hidden="true"></i> Sem login você pode buscar, filtrar e ver os detalhes dos jogos. Dá para entrar depois pelo botão no topo da página.</p>
+    </div>
+  </section>
+  <script>
+    // Quem já escolheu "Continuar sem login" nesta aba não vê a tela de novo.
+    if (sessionStorage.getItem('arcade-visitante')) document.getElementById('telaLogin').hidden = true;
+  </script>
+
   <a class="skip-link" href="#catalogo">Pular para os jogos</a>
 
   <header class="site-header">
@@ -53,7 +82,7 @@
       <div class="container hero-inner">
         <div class="hero-copy">
           <p class="eyebrow"><span class="eyebrow-mark">//</span> COLEÇÃO DE JOGOS CLÁSSICOS</p>
-          <h1 id="heroTitle">Aperte start.<br><span>Reviva a história.</span></h1>
+          <h1 id="heroTitle" tabindex="-1">Aperte start.<br><span>Reviva a história.</span></h1>
           <p>Dos fliperamas aos consoles de casa: uma seleção de jogos que marcou gerações. Entre com o Google para cadastrar os seus favoritos.</p>
           <a class="hero-link" href="#catalogo">Entrar no arquivo <i class="bi bi-arrow-down-right" aria-hidden="true"></i></a>
         </div>

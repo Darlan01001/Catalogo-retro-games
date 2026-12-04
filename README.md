@@ -13,6 +13,7 @@ Catálogo de jogos retrô full-stack: uma interface no navegador consome uma API
 
 O **The Arcade Archive** reúne jogos clássicos de fliperamas e consoles domésticos. Cada jogo tem título, gênero, ano, plataformas, resumo, descrição, desenvolvedora, publicadora, capa e fonte histórica.
 
+- Ao abrir o site, uma **tela de entrada** oferece o login com o Google ou o acesso sem login.
 - **Visitantes** podem consultar o catálogo, buscar, filtrar por gênero e plataforma, ordenar e abrir os detalhes de cada jogo.
 - **Usuários logados com o Google** podem cadastrar jogos e **editar ou excluir apenas os jogos que cadastraram**. A API responde `403` para quem tentar alterar o jogo de outra pessoa.
 
@@ -184,11 +185,13 @@ O arquivo [`testes.http`](testes.http) tem requisições prontas para a extensã
 
 Roteiro pela interface:
 
-1. Sem login, a lista aparece e os botões de escrita ficam ocultos.
-2. Entrar com o Google: nome, e-mail e foto aparecem no cabeçalho.
-3. Cadastrar, editar (o mesmo formulário), buscar, ordenar e excluir (com confirmação): a lista atualiza sem recarregar a página.
-4. Enviar o formulário vazio: os campos obrigatórios são destacados e nada é enviado.
-5. Derrubar a API (Ctrl+C), subir de novo e conferir que os dados continuam lá.
+1. Ao abrir o site aparece a **tela de entrada**: "Entrar com Google" ou "Continuar sem login".
+2. Sem login, a lista aparece e os botões de escrita ficam ocultos (dá para entrar depois pelo botão do cabeçalho).
+3. Entrar com o Google: nome, e-mail e foto aparecem no cabeçalho.
+4. Cadastrar, editar (o mesmo formulário), buscar, ordenar e excluir (com confirmação): a lista atualiza sem recarregar a página.
+5. Enviar o formulário vazio: os campos obrigatórios são destacados e nada é enviado.
+6. Ao sair da conta ou quando o token expira (401), a tela de entrada volta com um aviso.
+7. Derrubar a API (Ctrl+C), subir de novo e conferir que os dados continuam lá.
 
 ## Fontes e recursos
 
