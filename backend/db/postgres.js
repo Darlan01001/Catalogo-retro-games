@@ -11,4 +11,11 @@ const db = new Pool({
   max: 10
 });
 
+// A Supabase encerra conexões paradas. Sem este tratamento, o erro emitido pelo
+// pool derrubaria o servidor; com ele, a conexão é descartada e a próxima
+// consulta abre uma nova.
+db.on('error', (erro) => {
+  console.error('Conexão com o banco perdida (o pool abrirá outra):', erro.message);
+});
+
 export default db;
