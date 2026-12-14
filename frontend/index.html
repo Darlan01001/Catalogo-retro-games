@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Uma coleção de jogos clássicos de arcade e consoles.">
+  <meta name="theme-color" content="#202621">
+  <title>The Arcade Archive | Jogos clássicos</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="css/arcade.css?v=7">
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous" defer></script>
+  <script type="module" src="js/main.js?v=6"></script>
+</head>
+<body>
+  <!-- Tela de entrada: login com Google ou acesso como visitante -->
+  <section class="login-screen" id="telaLogin" role="dialog" aria-modal="true" aria-labelledby="loginTitulo" aria-describedby="loginDescricao">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-icon" aria-hidden="true"><i class="bi bi-joystick"></i></span>
+        <span class="brand-name">THE ARCADE <span>ARCHIVE</span></span>
+      </div>
+      <p class="login-kicker" aria-hidden="true">INSERT COIN</p>
+      <h2 class="login-title" id="loginTitulo">Bem-vindo ao arquivo</h2>
+      <p class="login-text" id="loginDescricao">Entre com a sua conta Google para cadastrar, editar e excluir os seus jogos, ou continue como visitante para apenas consultar o catálogo.</p>
+      <p class="login-alert" id="loginAviso" role="alert" hidden></p>
+      <div class="login-actions">
+        <button class="btn-login-google" id="btnLoginTela" type="button" disabled>
+          <span class="spinner-border spinner-border-sm" aria-hidden="true" hidden></span>
+          <i class="bi bi-google" aria-hidden="true"></i>
+          <span id="btnLoginTelaTexto">Verificando sessão...</span>
+        </button>
+        <button class="btn-visitante" id="btnVisitante" type="button">
+          <i class="bi bi-eye" aria-hidden="true"></i> Continuar sem login
+        </button>
+      </div>
+      <p class="login-note"><i class="bi bi-info-circle" aria-hidden="true"></i> Sem login você pode buscar, filtrar e ver os detalhes dos jogos. Dá para entrar depois pelo botão no topo da página.</p>
+    </div>
+  </section>
+  <script>
+    // Quem já escolheu "Continuar sem login" nesta aba não vê a tela de novo.
+    if (sessionStorage.getItem('arcade-visitante')) document.getElementById('telaLogin').hidden = true;
+  </script>
+
+  <a class="skip-link" href="#catalogo">Pular para os jogos</a>
+
+  <header class="site-header">
+    <nav class="navbar container site-nav" aria-label="Navegação principal">
+      <a class="brand" href="#inicio" aria-label="The Arcade Archive, início">
+        <span class="brand-icon" aria-hidden="true"><i class="bi bi-joystick"></i></span>
+        <span class="brand-name">THE ARCADE <span>ARCHIVE</span></span>
+      </a>
+      <div class="nav-links">
+        <a href="#catalogo">Jogos</a>
+        <a href="#sobre">Sobre</a>
+      </div>
+      <div class="nav-actions">
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Alternar tema claro e escuro" aria-pressed="false">
+          <i class="bi bi-moon-stars-fill" aria-hidden="true"></i>
+          <span>Modo escuro</span>
+        </button>
+        <button class="btn-login" id="btnLogin" type="button" disabled>
+          <i class="bi bi-google" aria-hidden="true"></i><span>Entrar com Google</span>
+        </button>
+        <div class="user-area" id="userArea" hidden>
+          <img class="user-photo" id="userPhoto" src="" alt="" width="34" height="34" referrerpolicy="no-referrer" hidden>
+          <span class="user-initial" id="userInitial" aria-hidden="true" hidden></span>
+          <span class="user-info">
+            <strong id="userName"></strong>
+            <small id="userEmail"></small>
+          </span>
+          <button class="btn-logout" id="btnLogout" type="button" aria-label="Sair da conta" title="Sair">
+            <i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Sair</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <main id="inicio">
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-mark">//</span> COLEÇÃO DE JOGOS CLÁSSICOS</p>
+          <h1 id="heroTitle" tabindex="-1">Aperte start.<br><span>Reviva a história.</span></h1>
+          <p>Dos fliperamas aos consoles de casa: uma seleção de jogos que marcou gerações. Entre com o Google para cadastrar os seus favoritos.</p>
+          <a class="hero-link" href="#catalogo">Entrar no arquivo <i class="bi bi-arrow-down-right" aria-hidden="true"></i></a>
+        </div>
+        <div class="hero-cabinet" role="img" aria-label="Ilustração de um fliperama retrô">
+          <div class="cabinet-top"><span>INSERT COIN</span><i class="bi bi-controller" aria-hidden="true"></i></div>
+          <div class="cabinet-screen"><i class="bi bi-joystick" aria-hidden="true"></i></div>
+          <div class="cabinet-controls"><span></span><span></span><span></span></div>
+          <div class="hero-count"><strong id="gameTotal">--</strong><span>JOGOS NO ARQUIVO</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="catalog-section" id="catalogo" aria-labelledby="catalogTitle">
+      <div class="container">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">SELEÇÃO DE ARQUIVO</p>
+            <h2 id="catalogTitle">Escolha seu próximo jogo</h2>
+          </div>
+          <div class="section-actions">
+            <p class="catalog-count" id="resultCount" aria-live="polite">Carregando títulos</p>
+            <button class="btn-add-game" id="btnNovoJogo" type="button" hidden>
+              <i class="bi bi-plus-lg" aria-hidden="true"></i> Adicionar jogo
+            </button>
+          </div>
+        </div>
+
+        <form class="filter-bar" id="filterForm" role="search" autocomplete="off">
+          <div class="search-box">
+            <label class="filter-label" for="searchInput">BUSCA NO ARQUIVO</label>
+            <span class="filter-control search-control">
+              <i class="bi bi-search" aria-hidden="true"></i>
+              <input id="searchInput" name="busca" type="search" placeholder="Jogo, descrição ou console">
+              <button class="clear-search" id="clearSearch" type="button" aria-label="Limpar busca" title="Limpar busca" hidden><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </span>
+          </div>
+          <div class="filter-select">
+            <label class="filter-label" for="categoryFilter">GÊNERO</label>
+            <span class="filter-control"><i class="bi bi-collection" aria-hidden="true"></i><select id="categoryFilter" name="categoria">
+              <option value="">Todos os gêneros</option>
+            </select><i class="bi bi-chevron-down filter-chevron" aria-hidden="true"></i></span>
+          </div>
+          <div class="filter-select">
+            <label class="filter-label" for="platformFilter">PLATAFORMA</label>
+            <span class="filter-control"><i class="bi bi-controller" aria-hidden="true"></i><select id="platformFilter" name="plataforma">
+              <option value="">Todas as plataformas</option>
+            </select><i class="bi bi-chevron-down filter-chevron" aria-hidden="true"></i></span>
+          </div>
+          <div class="filter-select">
+            <label class="filter-label" for="sortFilter">ORDENAR POR</label>
+            <span class="filter-control"><i class="bi bi-sort-alpha-down" aria-hidden="true"></i><select id="sortFilter" name="ordem">
+              <option value="titulo:asc">Título (A–Z)</option>
+              <option value="titulo:desc">Título (Z–A)</option>
+              <option value="ano:asc">Ano (mais antigos)</option>
+              <option value="ano:desc">Ano (mais recentes)</option>
+              <option value="criado_em:desc">Cadastrados recentemente</option>
+            </select><i class="bi bi-chevron-down filter-chevron" aria-hidden="true"></i></span>
+          </div>
+        </form>
+
+        <div class="catalog-status" id="catalogStatus" role="status" aria-live="polite" aria-atomic="true"></div>
+        <button class="retry-load" id="retryLoad" type="button" hidden>Tentar novamente</button>
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3 game-grid" id="gameGrid" aria-label="Jogos do catálogo"></div>
+        <div class="empty-state" id="emptyState" role="status" hidden>
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <h3>Nenhum jogo encontrado</h3>
+          <p>Experimente outro termo ou ajuste os filtros.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="about-section container" id="sobre" aria-labelledby="aboutTitle">
+      <p class="section-kicker">SOBRE O PROJETO</p>
+      <div class="about-grid">
+        <h2 id="aboutTitle">Uma ficha para cada clássico.</h2>
+        <p class="about-copy">The Arcade Archive reúne jogos marcantes de fliperamas e consoles domésticos. O catálogo vem de uma API própria em Node.js/Express com banco MySQL. Qualquer pessoa pode consultar; quem entra com a conta Google pode cadastrar jogos e editar ou excluir os que cadastrou.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="brand-name">THE ARCADE <span>ARCHIVE</span></span>
+      <p>Projeto acadêmico | Desenvolvimento Web</p>
+      <a class="footer-top" href="#inicio">Voltar ao topo <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+    </div>
+  </footer>
+
+  <!-- Detalhes do jogo -->
+  <div class="modal fade" id="gameModal" tabindex="-1" aria-labelledby="gameModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+      <div class="modal-content game-modal-content">
+        <div class="modal-header">
+          <div>
+            <p class="modal-kicker">ARQUIVO DO JOGO</p>
+            <h2 class="modal-title" id="gameModalTitle">Detalhes do jogo</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar detalhes"></button>
+        </div>
+        <div class="modal-body" id="detailBody"></div>
+        <div class="modal-footer" id="detailFooter"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Formulário único para cadastrar e editar -->
+  <div class="modal fade" id="formModal" tabindex="-1" aria-labelledby="formModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+      <form class="modal-content game-modal-content game-form" id="gameForm" novalidate>
+        <div class="modal-header">
+          <div>
+            <p class="modal-kicker" id="formModalKicker">NOVO REGISTRO</p>
+            <h2 class="modal-title" id="formModalTitle">Adicionar jogo</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar formulário"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="jogoId" name="id">
+          <div class="alert alert-danger form-alert" id="formAlert" role="alert" tabindex="-1" hidden></div>
+          <p class="form-hint">Campos marcados com <span aria-hidden="true">*</span><span class="visually-hidden">asterisco</span> são obrigatórios.</p>
+          <div class="row g-3">
+            <div class="col-md-8">
+              <label class="form-label" for="titulo">Título *</label>
+              <input class="form-control" id="titulo" name="titulo" maxlength="150" required aria-describedby="tituloErro">
+              <div class="invalid-feedback" id="tituloErro">Informe o título do jogo.</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="ano">Ano de lançamento *</label>
+              <input class="form-control" id="ano" name="ano" type="number" min="1950" step="1" required aria-describedby="anoErro">
+              <div class="invalid-feedback" id="anoErro">Informe um ano válido.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="categoria">Gênero *</label>
+              <input class="form-control" id="categoria" name="categoria" maxlength="60" list="listaCategorias" required aria-describedby="categoriaErro">
+              <datalist id="listaCategorias"></datalist>
+              <div class="invalid-feedback" id="categoriaErro">Informe o gênero.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="plataformas">Plataformas *</label>
+              <input class="form-control" id="plataformas" name="plataformas" maxlength="255" required placeholder="Ex.: NES, SNES, Arcade" aria-describedby="plataformasAjuda plataformasErro">
+              <div class="form-text" id="plataformasAjuda">Separe as plataformas por vírgula.</div>
+              <div class="invalid-feedback" id="plataformasErro">Informe ao menos uma plataforma.</div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="resumo">Resumo *</label>
+              <textarea class="form-control" id="resumo" name="resumo" rows="2" maxlength="500" required aria-describedby="resumoErro"></textarea>
+              <div class="invalid-feedback" id="resumoErro">Escreva um resumo curto (até 500 caracteres).</div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="descricao">Descrição completa</label>
+              <textarea class="form-control" id="descricao" name="descricao" rows="4"></textarea>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="desenvolvedora">Desenvolvedora</label>
+              <input class="form-control" id="desenvolvedora" name="desenvolvedora" maxlength="100">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="publicadora">Publicadora</label>
+              <input class="form-control" id="publicadora" name="publicadora" maxlength="100">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="imagem_url">URL da capa</label>
+              <input class="form-control" id="imagem_url" name="imagem_url" type="url" maxlength="500" placeholder="https://..." aria-describedby="imagemErro">
+              <div class="invalid-feedback" id="imagemErro">Informe um endereço começando com http:// ou https://.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="fonte_url">URL da fonte histórica</label>
+              <input class="form-control" id="fonte_url" name="fonte_url" type="url" maxlength="500" placeholder="https://..." aria-describedby="fonteErro">
+              <div class="invalid-feedback" id="fonteErro">Informe um endereço começando com http:// ou https://.</div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-arcade" id="btnSalvar">
+            <span class="spinner-border spinner-border-sm" aria-hidden="true" hidden></span>
+            <span class="btn-label">Adicionar jogo</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirmação de exclusão -->
+  <div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalTitle" aria-describedby="deleteModalText" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content game-modal-content">
+        <div class="modal-header">
+          <div>
+            <p class="modal-kicker">CONFIRMAÇÃO</p>
+            <h2 class="modal-title" id="deleteModalTitle">Excluir jogo?</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancelar exclusão"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-0" id="deleteModalText"></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-danger" id="btnConfirmarExclusao">
+            <span class="spinner-border spinner-border-sm" aria-hidden="true" hidden></span>
+            <span class="btn-label">Excluir</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Avisos (sucesso e erro) -->
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastArea" aria-live="polite" aria-atomic="false"></div>
+</body>
+</html>
