@@ -145,7 +145,7 @@ export const buscarPorId = async (req, res) => {
   }
 };
 
-// POST /jogos 🔒 — o dono vem do token (req.usuario), nunca do corpo.
+// POST /jogos (exige login). O dono vem do token (req.usuario), nunca do corpo.
 export const criar = async (req, res) => {
   try {
     const { erros, dados } = validarJogo(req.body);
@@ -186,7 +186,7 @@ const conferirDono = async (req, res) => {
   return jogo;
 };
 
-// PUT /jogos/:id 🔒
+// PUT /jogos/:id (exige login)
 export const atualizar = async (req, res) => {
   try {
     const jogo = await conferirDono(req, res);
@@ -211,7 +211,7 @@ export const atualizar = async (req, res) => {
   }
 };
 
-// DELETE /jogos/:id 🔒
+// DELETE /jogos/:id (exige login)
 export const remover = async (req, res) => {
   try {
     const jogo = await conferirDono(req, res);

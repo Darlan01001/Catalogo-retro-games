@@ -6,8 +6,8 @@ Catálogo de jogos retrô full-stack: uma interface no navegador consome uma API
 
 - **Darlan Dias**
 
-**Disciplina:** Desenvolvimento Web (FACET-SNP-307) • UNEMAT Sinop • 2026/2
-**Avaliação:** Avaliação Final — Aplicação Full-Stack Integrada (Frontend + Backend)
+- **Disciplina:** Desenvolvimento Web (FACET-SNP-307), UNEMAT Sinop, 2026/2
+- **Avaliação:** Avaliação Final, Aplicação Full-Stack Integrada (Frontend + Backend)
 
 ## Tema e descrição
 
@@ -23,11 +23,11 @@ O **The Arcade Archive** reúne jogos clássicos de fliperamas e consoles domés
 | Camada | Tecnologias |
 |---|---|
 | Frontend | HTML semântico, CSS próprio, Bootstrap 5.3 e Bootstrap Icons, JavaScript (ES Modules, `fetch` com `async/await`, manipulação do DOM) |
-| Autenticação | Firebase Authentication — login com Google (`signInWithPopup`) no frontend e `firebase-admin` (`verifyIdToken`) no backend |
+| Autenticação | Firebase Authentication: login com Google (`signInWithPopup`) no frontend e `firebase-admin` (`verifyIdToken`) no backend |
 | Backend | Node.js, Express 5 (`express.Router`), `cors`, `dotenv`, `nodemon` |
 | Banco de dados | PostgreSQL na Supabase, acessado com o pacote `pg` (pool de conexões) |
 
-> **Por que PostgreSQL e não MySQL?** O item 4.2 da avaliação aceita outro SGBD desde que o README explique como criá-lo e executá-lo (seção abaixo). O pool `Pool` do pacote `pg` cumpre o mesmo papel do pool do `mysql2/promise` visto em sala, e todas as consultas continuam parametrizadas (`$1`, `$2`… no lugar de `?`).
+Usei PostgreSQL em vez do MySQL visto em sala porque a Supabase oferece um banco PostgreSQL gratuito na nuvem, sem precisar instalar nada. A ideia é a mesma: o `Pool` do pacote `pg` faz o papel do pool do `mysql2/promise`, e as consultas continuam parametrizadas, só que com `$1`, `$2` no lugar de `?`. A seção "Banco de dados" explica como criar o banco.
 
 ## Estrutura do repositório
 
@@ -81,17 +81,17 @@ psql -U postgres -d postgres -f backend/banco.sql
 
 No `.env`, use `DATABASE_URL=postgresql://postgres:SUA_SENHA@localhost:5432/postgres` e `DB_SSL=false`.
 
-## Configurar o Firebase (login com Google)
+## Login com Google (Firebase)
 
-1. Em <https://console.firebase.google.com>, crie um projeto.
-2. **Authentication → Método de login**: ative o provedor **Google**.
-3. **Authentication → Configurações → Domínios autorizados**: confirme `localhost` e adicione `127.0.0.1`.
-4. **Configurações do projeto → Geral → Seus apps → Web (`</>`)**: registre um app e copie o objeto `firebaseConfig` para `frontend/js/config.js`. Esses valores são públicos e identificam o app; quem protege a API é o backend.
-5. Anote o **ID do projeto** (Configurações do projeto → Geral). Ele vai na variável `FIREBASE_PROJECT_ID` do `.env`. O backend só precisa desse ID para validar os tokens: o `firebase-admin` confere a assinatura com as chaves públicas do Google, então **nenhuma chave secreta do Firebase é necessária**.
+O projeto já vem ligado ao meu projeto Firebase (`arcade-archive`), então o login funciona em `localhost` sem configurar nada. Os dados do `frontend/js/config.js` são públicos: eles só identificam o app. Quem protege a API é o backend, que valida o token.
+
+O backend não precisa de nenhuma chave secreta do Firebase, só do ID do projeto (`FIREBASE_PROJECT_ID`). Com ele, o `firebase-admin` confere a assinatura do token usando as chaves públicas do Google.
+
+Para usar outro projeto Firebase: ative o provedor Google em Authentication, adicione `127.0.0.1` nos domínios autorizados, copie o `firebaseConfig` do app Web para o `config.js` e troque o `FIREBASE_PROJECT_ID` no `.env`.
 
 ## Como executar
 
-Pré-requisitos: **Node.js 20+**, o banco criado (seção acima) e o Firebase configurado.
+Pré-requisitos: Node.js 20+ e o banco criado (seção acima).
 
 ### 1. Backend (API)
 
@@ -132,7 +132,7 @@ Ou abra `frontend/index.html` com a extensão **Live Server** do VS Code. Acesse
 
 ## Endpoints da API
 
-URL base: `http://localhost:3000` • 🔒 = exige `Authorization: Bearer <ID token do Google>`
+URL base: `http://localhost:3000`. 🔒 = exige `Authorization: Bearer <ID token do Google>`
 
 | Método e rota | Função | Status |
 |---|---|---|
@@ -165,7 +165,7 @@ Obrigatórios: `titulo` (até 150), `categoria` (até 60), `ano` (inteiro entre 
 
 ## Autenticação escolhida
 
-**Opção B — Firebase/Google (Aula 11).**
+Escolhi a **Opção B: Firebase/Google** (Aula 11).
 
 1. O frontend faz login com `signInWithPopup` e, antes de cada requisição protegida, obtém o ID token com `getIdToken()` (renovado automaticamente quando expira).
 2. O token vai no cabeçalho `Authorization: Bearer <token>`.
