@@ -13,6 +13,7 @@ const SELECT_JOGOS = `
 const COLUNAS_ORDENACAO = { titulo: 'j.titulo', ano: 'j.ano', criado_em: 'j.criado_em' };
 
 const ANO_MINIMO = 1950;
+const ID_MAXIMO = 2147483647; // maior valor da coluna INTEGER do PostgreSQL
 
 // No banco as plataformas ficam em texto ("NES, SNES"); na API viram um vetor.
 const formatar = (linha) => ({
@@ -22,7 +23,7 @@ const formatar = (linha) => ({
 
 const lerId = (req) => {
   const id = Number(req.params.id);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  return Number.isInteger(id) && id > 0 && id <= ID_MAXIMO ? id : null;
 };
 
 const textoOpcional = (valor) => (typeof valor === 'string' && valor.trim() ? valor.trim() : null);
@@ -94,7 +95,9 @@ const buscarJogo = async (id) => {
 // Busca (ILIKE) e ordenação (ORDER BY) feitas no SQL.
 export const listar = async (req, res) => {
   try {
-    const busca = `%${req.query.busca ?? ''}%`;
+    // Escapa \, % e _ para que sejam buscados como texto, e não como curingas do ILIKE.
+    const termo = String(req.query.busca ?? '').replace(/[\\%_]/g, '\\$&');
+    const busca = `%${termo}%`;
     const coluna = COLUNAS_ORDENACAO[req.query.ordenar] ?? COLUNAS_ORDENACAO.titulo;
     const ordem = req.query.ordem === 'desc' ? 'DESC' : 'ASC';
     // ILIKE: LIKE sem diferenciar maiúsculas de minúsculas ($1 é reaproveitado nas três colunas).
