@@ -11,9 +11,10 @@ Catálogo de jogos retrô full-stack: uma interface no navegador consome uma API
 
 ## Tema e descrição
 
-O **The Arcade Archive** reúne jogos clássicos de fliperamas e consoles domésticos. Cada jogo tem título, gênero, ano, plataformas, resumo, descrição, desenvolvedora, publicadora, capa e fonte histórica.
+O **The Arcade Archive** reúne jogos clássicos de fliperamas e consoles domésticos. Cada jogo tem título, gênero, ano, plataformas, resumo, descrição, desenvolvedora, publicadora, capa, galeria de imagens e fonte histórica.
 
 - Ao abrir o site, uma **tela de entrada** oferece o login com o Google ou o acesso sem login.
+- Ao clicar na capa de um jogo, abre um **carrossel** com a capa e as demais imagens da galeria.
 - **Visitantes** podem consultar o catálogo, buscar, filtrar por gênero e plataforma, ordenar e abrir os detalhes de cada jogo.
 - **Usuários logados com o Google** podem cadastrar jogos e **editar ou excluir apenas os jogos que cadastraram**. A API responde `403` para quem tentar alterar o jogo de outra pessoa.
 
@@ -60,9 +61,9 @@ O **The Arcade Archive** reúne jogos clássicos de fliperamas e consoles domés
 Duas tabelas relacionadas:
 
 - **`usuarios`**: `id`, `firebase_uid` (único), `email`, `nome`, `foto_url`, `criado_em`. Um usuário é criado ou atualizado automaticamente no primeiro acesso autenticado.
-- **`jogos`**: dados do jogo + **`usuario_id` → `usuarios.id`** (chave estrangeira para quem cadastrou).
+- **`jogos`**: dados do jogo, a coluna `galeria` (`TEXT[]`, vetor com as URLs das imagens extras) + **`usuario_id` → `usuarios.id`** (chave estrangeira para quem cadastrou).
 
-O `banco.sql` também insere um usuário "curador" e **12 jogos de exemplo** (esses jogos ficam somente leitura, pois pertencem ao curador).
+O `banco.sql` também insere um usuário "curador" e **12 jogos de exemplo**, cada um com capa e mais 2 imagens na galeria (esses jogos ficam somente leitura, pois pertencem ao curador).
 
 ### Criar o banco na Supabase
 
@@ -155,11 +156,12 @@ Corpo de `POST` e `PUT` (JSON):
   "desenvolvedora": "Opcional",
   "publicadora": "Opcional",
   "imagem_url": "https://... (opcional)",
-  "fonte_url": "https://... (opcional)"
+  "fonte_url": "https://... (opcional)",
+  "galeria": ["https://...", "https://..."]
 }
 ```
 
-Obrigatórios: `titulo` (até 150), `categoria` (até 60), `ano` (inteiro entre 1950 e o ano atual), `plataformas` (vetor ou texto separado por vírgulas) e `resumo` (até 500). URLs precisam começar com `http://` ou `https://`. Erros de validação voltam com `400` e `{ "erro": "...", "detalhes": [...] }`.
+Obrigatórios: `titulo` (até 150), `categoria` (até 60), `ano` (inteiro entre 1950 e o ano atual), `plataformas` (vetor ou texto separado por vírgulas) e `resumo` (até 500). `galeria` é opcional: vetor (ou texto com uma URL por linha) de até 6 imagens extras, exibidas no carrossel junto com a capa. URLs precisam começar com `http://` ou `https://`. Erros de validação voltam com `400` e `{ "erro": "...", "detalhes": [...] }`.
 
 ## Autenticação escolhida
 
@@ -196,5 +198,5 @@ Roteiro pela interface:
 ## Fontes e recursos
 
 - Dados históricos: fontes indicadas no campo `fonte_url` de cada jogo.
-- Capas: [Libretro Thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails). As artes pertencem aos respectivos titulares.
+- Capas, cenas e telas de título: [Libretro Thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails). As artes pertencem aos respectivos titulares.
 - Interface: [Bootstrap 5.3.3](https://getbootstrap.com/), [Bootstrap Icons 1.11.3](https://icons.getbootstrap.com/) e as fontes [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) e [Space Grotesk](https://fonts.google.com/specimen/Space+Grotesk).

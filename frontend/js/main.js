@@ -2,6 +2,7 @@
 import { entrar, sair, observarUsuario } from './auth.js';
 
 const ANO_MINIMO = 1950;
+const GALERIA_MAXIMO = 6; // imagens extras por jogo (o mesmo limite da API)
 // Paletas visuais dos cards sem capa (definidas em css/arcade.css).
 const PALETAS = ['pacman', 'invaders', 'asteroids', 'donkey', 'frogger', 'galaga',
   'tetris', 'mario', 'zelda', 'sonic', 'streetfighter', 'mortal'];
@@ -64,6 +65,12 @@ const el = {
   deleteModal: $('#deleteModal'),
   deleteText: $('#deleteModalText'),
   btnConfirmarExclusao: $('#btnConfirmarExclusao'),
+  galleryModal: $('#galleryModal'),
+  galleryTitle: $('#galleryModalTitle'),
+  galleryCarousel: $('#galleryCarousel'),
+  gallerySlides: $('#gallerySlides'),
+  galleryIndicators: $('#galleryIndicators'),
+  galleryCounter: $('#galleryCounter'),
   toastArea: $('#toastArea')
 };
 
@@ -238,6 +245,9 @@ const jogosVisiveis = () => (state.plataforma
   ? state.jogos.filter((jogo) => jogo.plataformas.includes(state.plataforma))
   : state.jogos);
 
+// Capa + imagens extras, na ordem em que aparecem no carrossel.
+const imagensDoJogo = (jogo) => [jogo.imagem_url, ...(jogo.galeria ?? [])].filter(Boolean);
+
 const cardJogo = (jogo) => {
   const decada = `${Math.floor(jogo.ano / 10) * 10}s`;
   const chips = jogo.plataformas.slice(0, 2)
@@ -248,6 +258,13 @@ const cardJogo = (jogo) => {
     : '';
   const imagem = jogo.imagem_url
     ? `<img class="game-image" src="${escapeHtml(jogo.imagem_url)}" alt="Capa de ${escapeHtml(jogo.titulo)}" loading="lazy" decoding="async">`
+    : '';
+  const totalImagens = imagensDoJogo(jogo).length;
+  const abrirGaleria = totalImagens
+    ? `<button class="game-art-open" type="button" data-acao="galeria" data-id="${jogo.id}">
+        <span class="gallery-badge"><i class="bi bi-images" aria-hidden="true"></i> ${totalImagens}</span>
+        <span class="visually-hidden">Ver ${totalImagens} ${totalImagens === 1 ? 'imagem' : 'imagens'} de ${escapeHtml(jogo.titulo)}</span>
+      </button>`
     : '';
   const acoesDono = souDono(jogo)
     ? `<div class="owner-actions">
@@ -261,6 +278,7 @@ const cardJogo = (jogo) => {
       <div class="game-art art-${PALETAS[jogo.id % PALETAS.length]}${jogo.imagem_url ? ' has-image' : ''}">
         <div class="art-top" aria-hidden="true"><span>THE ARCADE ARCHIVE</span><span>${String(jogo.id).padStart(2, '0')}</span></div>
         ${imagem}
+        ${abrirGaleria}
         <div class="art-bottom" aria-hidden="true"><span>CLASSIC GAME</span><strong>${escapeHtml(jogo.titulo)}</strong></div>
       </div>
       <div class="card-body game-card-body">
@@ -376,6 +394,40 @@ const carregarDetalhes = async (id) => {
   }
 };
 
+// ---------- Galeria (carrossel) ----------
+
+const atualizarContadorGaleria = (indice, total) => {
+  el.galleryCounter.textContent = `Imagem ${indice + 1} de ${total}`;
+};
+
+const abrirGaleria = (jogo) => {
+  const imagens = imagensDoJogo(jogo);
+  if (!imagens.length) return;
+  const titulo = escapeHtml(jogo.titulo);
+
+  bootstrap.Carousel.getInstance(el.galleryCarousel)?.dispose();
+  el.galleryTitle.textContent = jogo.titulo;
+  el.gallerySlides.innerHTML = imagens.map((url, i) => {
+    const descricao = i === 0 && jogo.imagem_url ? `Capa de ${titulo}` : `Imagem ${i + 1} de ${titulo}`;
+    return `<div class="carousel-item${i === 0 ? ' active' : ''}" role="group" aria-roledescription="slide" aria-label="${i + 1} de ${imagens.length}">
+        <img class="gallery-image" src="${escapeHtml(url)}" alt="${descricao}" decoding="async">
+        <p class="gallery-error" hidden>Não foi possível carregar esta imagem.</p>
+      </div>`;
+  }).join('');
+  el.galleryIndicators.innerHTML = imagens.map((_, i) =>
+    `<button type="button" data-bs-target="#galleryCarousel" data-bs-slide-to="${i}"${i === 0 ? ' class="active" aria-current="true"' : ''} aria-label="Ir para a imagem ${i + 1}"></button>`
+  ).join('');
+
+  // Com uma imagem só, setas e indicadores não fazem sentido.
+  const varias = imagens.length > 1;
+  el.galleryCarousel.querySelectorAll('.carousel-control-prev, .carousel-control-next, .carousel-indicators')
+    .forEach((controle) => { controle.hidden = !varias; });
+
+  bootstrap.Carousel.getOrCreateInstance(el.galleryCarousel, { interval: false, ride: false, touch: true });
+  atualizarContadorGaleria(0, imagens.length);
+  modal(el.galleryModal).show();
+};
+
 // ---------- Formulário (criar e editar) ----------
 
 const CAMPOS = ['titulo', 'ano', 'categoria', 'plataformas', 'resumo', 'descricao',
@@ -404,6 +456,7 @@ const abrirFormulario = (jogo = null) => {
   if (jogo) {
     CAMPOS.forEach((nome) => { campo(nome).value = jogo[nome] ?? ''; });
     campo('plataformas').value = jogo.plataformas.join(', ');
+    campo('galeria').value = (jogo.galeria ?? []).join('\n');
   }
   el.formKicker.textContent = jogo ? 'EDITANDO REGISTRO' : 'NOVO REGISTRO';
   el.formTitle.textContent = jogo ? `Editar ${jogo.titulo}` : 'Adicionar jogo';
@@ -427,6 +480,8 @@ const lerFormulario = () => {
   ['imagem_url', 'fonte_url'].forEach((nome) => {
     if (valor(nome) && !urlValida(valor(nome))) invalidos.push(nome);
   });
+  const galeria = valor('galeria').split('\n').map((url) => url.trim()).filter(Boolean);
+  if (galeria.length > GALERIA_MAXIMO || !galeria.every(urlValida)) invalidos.push('galeria');
 
   campo('ano').nextElementSibling.textContent = `Informe um ano entre ${ANO_MINIMO} e ${anoMaximo}.`;
   invalidos.forEach((nome) => campo(nome).classList.add('is-invalid'));
@@ -445,7 +500,8 @@ const lerFormulario = () => {
     desenvolvedora: valor('desenvolvedora'),
     publicadora: valor('publicadora'),
     imagem_url: valor('imagem_url'),
-    fonte_url: valor('fonte_url')
+    fonte_url: valor('fonte_url'),
+    galeria
   };
 };
 
@@ -546,13 +602,27 @@ el.grid.addEventListener('click', (evento) => {
   if (!botao) return;
   const jogo = state.jogos.find((item) => item.id === Number(botao.dataset.id));
   if (!jogo) return;
-  const acoes = { detalhes: () => carregarDetalhes(jogo.id), editar: () => abrirFormulario(jogo), excluir: () => pedirExclusao(jogo) };
+  const acoes = {
+    detalhes: () => carregarDetalhes(jogo.id),
+    galeria: () => abrirGaleria(jogo),
+    editar: () => abrirFormulario(jogo),
+    excluir: () => pedirExclusao(jogo)
+  };
   acoes[botao.dataset.acao]?.();
 });
 el.grid.addEventListener('error', (evento) => {
   if (!evento.target.matches('.game-image')) return;
   evento.target.hidden = true;
   evento.target.closest('.game-art')?.classList.remove('has-image');
+}, true);
+
+el.galleryCarousel.addEventListener('slid.bs.carousel', (evento) => {
+  atualizarContadorGaleria(evento.to, el.gallerySlides.children.length);
+});
+el.gallerySlides.addEventListener('error', (evento) => {
+  if (!evento.target.matches('.gallery-image')) return;
+  evento.target.hidden = true;
+  evento.target.nextElementSibling.hidden = false;
 }, true);
 
 el.detailModal.addEventListener('hidden.bs.modal', () => { state.requisicaoDetalhe += 1; });

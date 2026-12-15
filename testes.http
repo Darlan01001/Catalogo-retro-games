@@ -80,12 +80,12 @@ Content-Type: application/json
 
 {}
 
-### 14. Ano fora do intervalo e URL inválida → 400
+### 14. Ano fora do intervalo, URL inválida e galeria inválida → 400
 POST {{api}}/jogos
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "titulo": "Metroid", "categoria": "Ação e aventura", "ano": 3000, "plataformas": ["NES"], "resumo": "Teste.", "imagem_url": "javascript:alert(1)" }
+{ "titulo": "Metroid", "categoria": "Ação e aventura", "ano": 3000, "plataformas": ["NES"], "resumo": "Teste.", "imagem_url": "javascript:alert(1)", "galeria": ["ftp://x"] }
 
 ### 15. JSON mal formado → 400
 POST {{api}}/jogos
@@ -108,6 +108,10 @@ Content-Type: application/json
   "desenvolvedora": "Nintendo R&D1",
   "publicadora": "Nintendo",
   "fonte_url": "https://en.wikipedia.org/wiki/Metroid_(video_game)",
+  "galeria": [
+    "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_Entertainment_System/master/Named_Snaps/Metroid%20(USA).png",
+    "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_Entertainment_System/master/Named_Titles/Metroid%20(USA).png"
+  ],
   "usuario_id": 1
 }
 

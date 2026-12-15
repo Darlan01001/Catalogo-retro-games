@@ -3,7 +3,7 @@ import db from '../db/postgres.js';
 // Campos devolvidos pela API (o firebase_uid do dono nunca sai do servidor).
 const SELECT_JOGOS = `
   SELECT j.id, j.titulo, j.categoria, j.ano, j.plataformas, j.resumo, j.descricao,
-         j.desenvolvedora, j.publicadora, j.imagem_url, j.fonte_url,
+         j.desenvolvedora, j.publicadora, j.imagem_url, j.fonte_url, j.galeria,
          j.usuario_id, u.nome AS dono_nome, u.email AS dono_email,
          j.criado_em, j.atualizado_em
   FROM jogos j
@@ -14,6 +14,7 @@ const COLUNAS_ORDENACAO = { titulo: 'j.titulo', ano: 'j.ano', criado_em: 'j.cria
 
 const ANO_MINIMO = 1950;
 const ID_MAXIMO = 2147483647; // maior valor da coluna INTEGER do PostgreSQL
+const GALERIA_MAXIMO = 6; // imagens extras por jogo, além da capa
 
 // No banco as plataformas ficam em texto ("NES, SNES"); na API viram um vetor.
 const formatar = (linha) => ({
@@ -47,6 +48,9 @@ const validarJogo = (corpo = {}) => {
     ? corpo.plataformas
     : String(corpo.plataformas ?? '').split(',');
   const plataformas = listaPlataformas.map((p) => String(p).trim()).filter(Boolean);
+  // Galeria: vetor de URLs (ou texto com uma URL por linha). É opcional.
+  const listaGaleria = Array.isArray(corpo.galeria) ? corpo.galeria : String(corpo.galeria ?? '').split('\n');
+  const galeria = listaGaleria.map((url) => String(url).trim()).filter(Boolean);
   const anoMaximo = new Date().getFullYear();
 
   if (!titulo) erros.push('titulo é obrigatório');
@@ -75,13 +79,18 @@ const validarJogo = (corpo = {}) => {
     desenvolvedora: textoOpcional(corpo.desenvolvedora),
     publicadora: textoOpcional(corpo.publicadora),
     imagem_url: textoOpcional(corpo.imagem_url),
-    fonte_url: textoOpcional(corpo.fonte_url)
+    fonte_url: textoOpcional(corpo.fonte_url),
+    galeria
   };
 
   if (dados.desenvolvedora?.length > 100) erros.push('desenvolvedora deve ter no máximo 100 caracteres');
   if (dados.publicadora?.length > 100) erros.push('publicadora deve ter no máximo 100 caracteres');
   if (dados.imagem_url && !urlValida(dados.imagem_url)) erros.push('imagem_url deve ser um endereço http(s) válido');
   if (dados.fonte_url && !urlValida(dados.fonte_url)) erros.push('fonte_url deve ser um endereço http(s) válido');
+  if (galeria.length > GALERIA_MAXIMO) erros.push(`galeria aceita no máximo ${GALERIA_MAXIMO} imagens`);
+  if (galeria.some((url) => url.length > 500 || !urlValida(url))) {
+    erros.push('cada imagem da galeria deve ser um endereço http(s) válido de até 500 caracteres');
+  }
 
   return erros.length ? { erros } : { dados };
 };
@@ -144,11 +153,11 @@ export const criar = async (req, res) => {
 
     const { rows } = await db.query(
       `INSERT INTO jogos (titulo, categoria, ano, plataformas, resumo, descricao,
-                          desenvolvedora, publicadora, imagem_url, fonte_url, usuario_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                          desenvolvedora, publicadora, imagem_url, fonte_url, galeria, usuario_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING id`,
       [dados.titulo, dados.categoria, dados.ano, dados.plataformas, dados.resumo, dados.descricao,
-        dados.desenvolvedora, dados.publicadora, dados.imagem_url, dados.fonte_url, req.usuario.id]
+        dados.desenvolvedora, dados.publicadora, dados.imagem_url, dados.fonte_url, dados.galeria, req.usuario.id]
     );
 
     res.status(201).json(await buscarJogo(rows[0].id));
@@ -189,10 +198,10 @@ export const atualizar = async (req, res) => {
     await db.query(
       `UPDATE jogos SET titulo = $1, categoria = $2, ano = $3, plataformas = $4, resumo = $5,
                         descricao = $6, desenvolvedora = $7, publicadora = $8, imagem_url = $9,
-                        fonte_url = $10, atualizado_em = NOW()
-       WHERE id = $11`,
+                        fonte_url = $10, galeria = $11, atualizado_em = NOW()
+       WHERE id = $12`,
       [dados.titulo, dados.categoria, dados.ano, dados.plataformas, dados.resumo, dados.descricao,
-        dados.desenvolvedora, dados.publicadora, dados.imagem_url, dados.fonte_url, jogo.id]
+        dados.desenvolvedora, dados.publicadora, dados.imagem_url, dados.fonte_url, dados.galeria, jogo.id]
     );
 
     res.status(200).json(await buscarJogo(jogo.id));
